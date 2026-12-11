@@ -14,11 +14,17 @@ Eine reine Web-App (PWA) ohne Server, ohne KI-Schlüssel und ohne Kosten. Freund
 | 4. Lektion teilen, Sicherung, alte Karten holen | fertig, getestet |
 | 5. Veröffentlicht über GitHub Pages: https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ | live, getestet |
 
-Offen:
+Offen (Stand 11.12.2026 abends):
 
 - **Sprach-Test durch den Nutzer:** Klappt die Abfrage in ChatGPT Voice? Wenn nicht, Schritt 3 neu besprechen.
-- **Test am Handy durch den Nutzer:** installieren, Foto einlesen, Gespräch, Ergebnis einfügen, Lektion verschicken. Geht erst nach dem Veröffentlichen, weil Installieren und Offline-Start eine https-Adresse brauchen.
-- Auf einem echten iPhone oder Android-Handy ist noch nichts getestet, nur in Chromium (auch in Handy-Größe).
+- **Test am Android-Handy durch den Nutzer:** Link in Chrome öffnen, „App installieren“, Sicherung aus `umzug/` laden, Foto einlesen, Gespräch, Ergebnis einfügen, Lektion an einen Freund schicken. Auf einem echten Handy ist noch nichts getestet, nur in Chromium (auch in Handy-Größe).
+- **Offline-Start** ist nur lokal getestet, nicht auf der Live-Seite (der Test kann GitHub nicht abschalten). Am Handy prüfen: Flugmodus, App öffnen.
+
+### Nächste Sitzung: hier anfangen
+
+1. Den Nutzer fragen, wie Sprach-Test und Handy-Test gelaufen sind, und Fehler daraus beheben.
+2. Vor jeder Änderung `npm test`; nach dem Push die Live-Seite mit `VK_URL=… node test/browser.js …` prüfen.
+3. **Ein Push auf `main` veröffentlicht sofort für alle Freunde.** Nur pushen, wenn der Nutzer Ja gesagt hat und alle Tests grün sind.
 
 Nicht dabei, später möglich: Abgleich zwischen Handy und Laptop, Sprachabfrage ganz ohne KI-Konto, Statistik über mehrere Tage, eigene Stil-Wünsche.
 
