@@ -2,3 +2,4 @@ node_modules/
 # private Daten, gehoeren nicht ins Netz
 umzug/
 test/shots/
+test/privat/
