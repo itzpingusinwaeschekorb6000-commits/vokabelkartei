@@ -1,81 +1,110 @@
 # Vokabelkartei
 
-Karteikasten-App für **Latein- und Englisch-Vokabeln**. Vokabellisten werden als Foto hochgeladen, Claude liest sie ab, man prüft die Liste und speichert. Gelernt wird mit einem Karteikasten mit 5 Fächern oder in einer Live-Abfrage, in der Claude im Gespräch abfragt.
+Karteikasten-App für **Latein- und Englisch-Vokabeln**. Man gibt ihr Fotos oder Dokumente mit Vokabeln, sie liest sie auf dem Gerät ab, und man lernt mit einem Karteikasten mit 5 Fächern. Zum Abfragen im Gespräch gibt die App die Wörter an ChatGPT weiter, dort läuft die Abfrage per Sprache mit dem eigenen Gratis-Konto.
 
-- **Live-App (privat):** https://claude.ai/artifact/8d7asHeLQw64R7fdNdukLU
-- **Artifact-Slug:** `3dbacdc7-38c9-47d9-82c0-baf411ef5ff5`
-- Dateien: `index.html`, `app.css`, `app.js`, `beispiel.json` (werden 1:1 veröffentlicht)
+Eine reine Web-App (PWA) ohne Server, ohne KI-Schlüssel und ohne Kosten. Freunde bekommen nur einen Link. Karten liegen nur auf dem eigenen Gerät.
 
-## Entscheidungen aus dem Chat (10.12.2026)
+## Stand (11.12.2026)
 
-👤 = vom Nutzer entschieden, 💡 = von Claude vorgeschlagen und vom Nutzer bestätigt („Alles was du genannt hast war gut“)
+| Schritt | Stand |
+|---|---|
+| 1. Eigenständige App, offline, installierbar | fertig, getestet |
+| 2. Fotos, PDF, Word und Text einlesen ohne KI | fertig, getestet |
+| 3. Live-Gespräch über ChatGPT | gebaut; **mit echter Stimme noch nicht erprobt** |
+| 4. Lektion teilen, Sicherung, alte Karten holen | fertig, getestet |
+| 5. Veröffentlichen auf Vercel | **offen, nur mit ausdrücklichem Ja des Nutzers** |
 
-- 👤 Fächer: Latein und Englisch.
-- 👤 Fotos werden **direkt in der App** hochgeladen (nicht über den Claude-Chat).
-- 👤 Latein: Lernformen (Genitiv + Geschlecht, Stammformen, Adjektivendungen) werden mitgespeichert und **mit abgefragt**, also beim Lernen versteckt.
-- 👤 Es gibt eine **Live-Abfrage**, in der Claude im Gespräch abfragt. Sie soll „richtig gut“ sein.
-- 💡 Live-Abfrage: Standard ist Tippen (übt Rechtschreibung), dazu ein Mikrofon-Knopf und „Vorlesen“ zum Einschalten.
-- 💡 Vor der Abfrage: Sprache, Lektion(en), Richtung (Fremd→Deutsch, Deutsch→Fremd, gemischt) und Anzahl auswählen.
-- 💡 Claude fragt bevorzugt Wörter ab, die oft falsch waren oder fällig sind. Bewertet wird fair: Artikel, Synonyme und eine von mehreren Bedeutungen zählen. Die Formen müssen exakt stimmen.
-- 💡 Bei Fehlern gibt es eine kurze Erklärung mit Eselsbrücke. Ab und zu kommen andere Fragearten (Form bilden, Satz, Lückensatz). Man kann zwischendurch selbst fragen.
-- 💡 Am Ende gibt es eine Zusammenfassung. Ergebnisse der Abfrage zählen für den Karteikasten.
-- 💡 Jedes Foto bzw. jede Liste kommt in eine **Lektion** mit Namen, z. B. „Latein L12“ oder „Englisch Unit 3“.
-- 💡 **Karteikasten mit 5 Fächern** (Leitner): Karte ansehen, umdrehen, selbst bewerten. Gewusst heißt ein Fach weiter, nicht gewusst heißt zurück in Fach 1.
-- 👤 **Gewusste Karten kommen in der Runde nicht wieder. „Nicht gewusst“ gibt keinen Fortschritt:** Der Balken bleibt stehen, die Karte kommt nach ein paar Karten wieder und bleibt in Fach 1 und heute fällig. Weiß man sie erst beim zweiten Mal, bleibt sie in Fach 1 (morgen fällig).
-- 👤 Lernformen und Lösung stehen auf der Karte in **eigenen Zeilen** unter dem Wort.
-- 👤 Wörter mit **„→ W“** soll Claude nachschlagen, außerdem bei **allen Verben, Nomen und Adjektiven** die Lernformen ergänzen. Nachgeschlagene Bedeutungen haben die Notiz „(nachgeschlagen)“. Gilt genauso für Eigennamen mit „→ EV“.
-- 👤 Die Live-Abfrage soll ein **direktes Gespräch** mit Claude werden, ohne Chat-Fenster (noch nicht gebaut, siehe nächste Schritte).
-- 💡 Fach n ist alle 2^(n-1) Tage fällig (1, 2, 4, 8, 16).
-- Stilfragen wurden übersprungen („Starte den Code zu schreiben“). Look von Claude: Königsblau, gezeichneter Karteikasten, linierte Karteikarten (Latein gelb, Englisch rosa), Schriften Atkinson Hyperlegible und Shantell Sans.
+Offen:
+
+- **Sprach-Test durch den Nutzer:** Klappt die Abfrage in ChatGPT Voice? Wenn nicht, Schritt 3 neu besprechen.
+- **Test am Handy durch den Nutzer:** installieren, Foto einlesen, Gespräch, Ergebnis einfügen, Lektion verschicken. Geht erst nach dem Veröffentlichen, weil Installieren und Offline-Start eine https-Adresse brauchen.
+- Auf einem echten iPhone oder Android-Handy ist noch nichts getestet, nur in Chromium (auch in Handy-Größe).
+
+Nicht dabei, später möglich: Abgleich zwischen Handy und Laptop, Sprachabfrage ganz ohne KI-Konto, Statistik über mehrere Tage, eigene Stil-Wünsche.
+
+## Starten und testen
+
+```
+npm start          # http://127.0.0.1:8765
+npm test           # alles: Kern-Tests und Browser-Tests (braucht chromium)
+npm run test:kern  # nur die schnellen Tests
+node test/browser.js foto teilen   # nur einzelne Browser-Tests
+node test/browser.js bilder        # Bildschirmfotos nach test/shots/
+node test/browser.js echt          # die 6 echten Seiten; nur mit test/privat/ und den Fotos
+```
+
+Zuletzt: 45 Kern-Tests und 78 Browser-Prüfungen, alle gut. Es muss nichts installiert werden, alle Bibliotheken liegen in `app/vendor/`. Die Browser-Tests legen im Temp-Ordner Profile `vk-test-*` an und räumen sie nicht weg.
+
+**Wie gut ist die Texterkennung?** Gemessen an den 6 Seiten aus `~/Work/school/Latein/Voc` (153 Vokabeln): alle 153 Zeilen richtig getrennt, alle 153 Bedeutungen richtig, lateinische Buchstaben bei 136 von 153 richtig, mit Längenzeichen bei 131 von 153. Rund jede siebte Latein-Zeile braucht also eine Korrektur, dafür ist die Prüftabelle da.
 
 ## Aufbau
 
-Läuft als Claude-Artifact, damit Foto-Erkennung und Live-Abfrage ohne eigenen API-Schlüssel gehen. Benutzte Fähigkeiten (per `declare_capabilities` gesetzt):
+Alles, was veröffentlicht wird, liegt in `app/`. Einfaches JavaScript, kein Build.
 
-| Fähigkeit | Wofür |
+| Datei | Aufgabe |
 |---|---|
-| `db` | Speichert Lektionen und Karten. Regeln: `lektionen` und `karten` nur für den Besitzer lesbar und schreibbar |
-| `user` | gehört zu `db` |
-| `sample` (`images: true`) | Foto-Erkennung (modelTier `complex`) und Live-Abfrage (modelTier `default`, Werkzeug `ergebnis`) |
-| `dictation` | Mikrofon-Knopf in der Live-Abfrage |
-| `tts` | „Vorlesen“ in der Live-Abfrage |
-| `ui` (`claims: "all"`) | eigene Kopfzeile `<claude-header>` |
+| `index.html`, `app.css`, `app.js` | Oberfläche. Ansichten über die Adresse: `#kartei`, `#lernen`, `#abfrage`, `#neu` |
+| `speicher.js` | Speichert im Browser (IndexedDB), gleiche Aufrufe wie früher die Artifact-Datenbank |
+| `einlesen.js` | Liest Bilder (Tesseract), PDF (pdf.js), Word (fflate), Text |
+| `vokabeln.js` | Macht aus erkanntem Text Zeilen mit Wort, Formen, Bedeutung, Notiz |
+| `gespraech.js` | Anweisung für das Gespräch in ChatGPT, Lesen der Ergebniszeile `1=r 2=f` |
+| `ki.js` | Texte zum Kopieren für „Mit KI ergänzen“, Lesen der Antwort |
+| `teilen.js` | Lektion als Link (`#teilen=…`), Sicherung schreiben und lesen. Prüft alles, was von außen kommt |
+| `sw.js`, `manifest.webmanifest`, `symbol/` | Offline und installierbar |
+| `vendor/`, `schrift/` | Fremde Bibliotheken und Schriften mit Lizenzen, rund 19 MB. Die Bibliotheken werden nur bei Bedarf geladen |
 
-### Fotos
+Gut zu wissen:
 
-Claude nimmt pro Anfrage nur `limits().images.maxCount` Bilder an (am 10.12.2026 waren es nach Nutzerbeobachtung 4). Bei mehr Bildern kommt `image_rejected`. Deshalb liest `erkennen()` mehr Fotos nacheinander in Portionen dieser Größe. Gelesene Fotos bekommen das Schild „gelesen“ und werden bei einem erneuten Klick nicht noch einmal geschickt. Fehlermeldungen zeigen den Fehlercode.
+- **Ändert sich etwas in `vendor/` oder `schrift/`, in `sw.js` `FEST` hochzählen**, sonst behalten Geräte die alte Fassung. Neue eigene Dateien in `sw.js` bei `DATEIEN` eintragen.
+- Die Sicherheitsregel (CSP) in `index.html` erlaubt nur die eigene Adresse. Die App kann Fotos also gar nicht woanders hinschicken.
+- Tesseract liest jede Latein-Seite zweimal: mit `deu` (Buchstaben) und mit `mri`, dem Maori-Paket (Längenzeichen). `vokabeln.js` fügt beides zusammen. Dunkle Balken werden vorher entfernt.
+- Der Link zum Teilen enthält die ganze Lektion, aber keinen Lernstand. Sie steht hinter dem `#` und geht deshalb an keinen Server.
+- **iPhone:** Die App vom Home-Bildschirm hat einen anderen Speicher als Safari. Safari löscht Daten nach etwa 7 Tagen ohne Besuch. Deshalb gibt es den Hinweis zum Installieren und „Geteilte Lektion einfügen“.
+- `merken()` in `app.js` sichert eine laufende Abfrage, damit beim Wechsel zu ChatGPT nichts verloren geht.
 
 ### Datenmodell
 
-- `lektionen/<id>`: `{ id, name, sprache: "la"|"en", erstellt }`
-- `karten/<id>`: `{ id, lektion, sprache, pos, wort, formen, bedeutung, notiz, fach: 1–5, faellig: "JJJJ-MM-TT", richtig, falsch, zuletzt, erstellt }`
+- `lektionen`: `{ id, name, sprache: "la"|"en", erstellt }`
+- `karten`: `{ id, lektion, sprache, pos, wort, formen, bedeutung, notiz, fach: 1–5, faellig: "JJJJ-MM-TT", richtig, falsch, zuletzt, erstellt }`
+- Sicherung: `{ "app": "vokabelkartei", "v": 1, "lektionen": […], "karten": […] }`
 
-Die Beispiel-Lektionen haben die ids `bsp-la`, `bsp-en`, `bsp-la-01` …, `bsp-en-08` und lassen sich in der App über „Bearbeiten → Lektion löschen“ entfernen.
+### Doppelte Karten
 
-### Ansichten (Hash-Routing)
+Doppelt heißt: gleiche Lektion, gleiches Wort und gleiche Bedeutung (Längenzeichen und Großschreibung egal). Beim Lernen und Abfragen kommt jedes Wort nur einmal, die Bewertung gilt für alle Kopien. Beim Einlesen und Speichern werden Doppelte weggelassen. Vorhandene entfernt der Knopf „Doppelte entfernen“ in der Kartei; die zuletzt gelernte Karte bleibt. Den drückt der Nutzer selbst, Claude löscht keine Karten.
 
-`#kartei` (Kasten und Lektionen, inklusive Bearbeiten), `#lernen` (Karten umdrehen), `#abfrage` (Live-Abfrage), `#neu` (Foto oder Eintippen, dann Prüftabelle).
+## Alte App und Umzug
 
-## Neu veröffentlichen
+Die erste Fassung war ein Claude-Artifact: https://claude.ai/artifact/8d7asHeLQw64R7fdNdukLU (Slug `3dbacdc7-38c9-47d9-82c0-baf411ef5ff5`, privat, git-Tag `artifact-v1`). Sie bleibt unverändert, **Claude löscht dort nichts**.
 
-Mit `publish_files` (slug oben, `base_version` vorher per `get_artifact` holen) die vier Dateien erneut senden. Die Fähigkeiten bleiben erhalten. Kommt eine neue Fähigkeit dazu: zuerst `declare_capabilities` (komplette Liste), dann den Code veröffentlichen.
+Die Karten von dort liegen seit dem 11.12.2026 als Sicherung in `umzug/vokabelkartei-sicherung.json` (nur lokal, nicht in git, nie veröffentlichen), mit Lernstand. In der neuen App: Kartei → „Sicherung laden“. Wird in der alten App weitergelernt, ist die Datei veraltet.
 
-## Lokal testen
+## Veröffentlichen
 
-`test/` enthält die Tests (wird nicht veröffentlicht): `fake.js` baut `window.claude` nach, `t.js` enthält die Prüfungen, `cdp.mjs` steuert Chromium. `run.sh` und `cdp.mjs` erwarten einen Arbeitsordner mit Unterordner `shots`: alle Dateien dorthin kopieren, Pfade am Anfang von `run.sh` und in `cdp.mjs` (`--user-data-dir`) prüfen, dort `python3 -m http.server 8765 --bind 127.0.0.1` starten, dann `./run.sh`.
+Nur den Ordner `app/` auf das Vercel-Konto des Nutzers (Team „ItzTp“). Nie `umzug/` oder `test/`. Danach prüfen: Seite öffnet, Foto einlesen geht (die `.gz`-Dateien müssen richtig ankommen), Offline-Start geht.
 
-## Doppelte Karten
+## Entscheidungen
 
-Doppelt heißt: gleiche Lektion, gleiches Wort und gleiche Bedeutung (Längenzeichen und Großschreibung egal). Beim Lernen und Abfragen kommt jedes Wort nur einmal, die Bewertung gilt für alle Kopien. Beim Foto-Einlesen und Speichern werden Doppelte weggelassen. Vorhandene entfernt der Knopf „Doppelte entfernen“ in der Kartei; die zuletzt gelernte Karte bleibt. In „1.4 + 1.5“ waren am 10.12.2026 389 Karten, davon 135 verschiedene. Claude hat dort nichts gelöscht, das macht der Nutzer per Knopf.
+👤 = vom Nutzer entschieden, 💡 = von Claude vorgeschlagen und vom Nutzer bestätigt
 
-## Stand und nächste Schritte (10.12.2026)
+### 11.12.2026: eigenständige App
 
-- **Offen: Live-Abfrage als Sprachgespräch.** Entwurf: nur die aktuelle Frage groß, Claude spricht sie (`tts`), großer Knopf „Antworten“ (`dictation`), automatisch absenden nach kurzer Pause, Leertaste am Computer, Punkte als Fortschritt. Grenzen: Aufnahme braucht pro Antwort ein Tippen, Vorlesen und Aufnehmen gehen nicht gleichzeitig, `dictation` fehlt auf iPhone/iPad (dort ein Textfeld). Latein nach Klang bewerten. **Noch zu fragen: Auf welchem Gerät wird abgefragt?**
-- Offen: Die neue Foto-Anweisung („→ W“, Lernformen ergänzen) ist noch nicht mit echtem Claude getestet.
+- 👤 Eigenständige App, die man **Freunden schicken** kann, mit Einlesen von Bildern und Dokumenten, einfachem Karteikasten und einem Modus, in dem eine KI live abfragt.
+- 👤 Das Live-Gespräch soll sich **wie ein Telefonat** anfühlen und mit einem **Gratis-Abo** gehen. **Jeder benutzt sein eigenes Konto.**
+- 👤 Karten **nur auf dem Gerät** speichern.
+- 💡 Das Gespräch läuft in der **ChatGPT-App** (Sprache ist im Gratis-Konto dabei, mit Limit pro 24 Stunden; ab 13, unter 18 mit Erlaubnis der Eltern). Ein Gratis-Konto lässt sich in keine fremde App einbauen, deshalb kopiert unsere App die Anweisung und liest danach die Ergebniszeile. Geprüft und verworfen: eingebaute Sprach-KI (kostet geschätzt 20 bis 80 Cent pro 10 Minuten), Googles Gratis-Zugang (verbietet Apps für unter 18-Jährige), Claude-Artifact (Freunde bekommen kein Mikrofon).
+- 💡 Einlesen **ohne KI** auf dem Gerät. „Mit KI ergänzen“ (für „→ W“, „→ EV“ und fehlende Lernformen) geht über Kopieren und Einfügen.
+- 💡 git nur lokal. Veröffentlichen erst nach Test und Ja des Nutzers.
 
-Weitere Ideen:
+### 10.12.2026: erste Fassung
 
-
-- Eigene Stil-Wünsche einarbeiten (Farben, Schrift, Layout)
-- Statistik über mehrere Tage (Lernserie)
-- Teilen mit Mitschülern (dafür müssten die `db`-Regeln geändert werden)
+- 👤 Fächer: Latein und Englisch.
+- 👤 Fotos werden **direkt in der App** hochgeladen.
+- 👤 Latein: Lernformen (Genitiv + Geschlecht, Stammformen, Adjektivendungen) werden mitgespeichert und **mit abgefragt**, also beim Lernen versteckt.
+- 👤 **Gewusste Karten kommen in der Runde nicht wieder. „Nicht gewusst“ gibt keinen Fortschritt:** Der Balken bleibt stehen, die Karte kommt nach ein paar Karten wieder und bleibt in Fach 1 und heute fällig. Weiß man sie erst beim zweiten Mal, bleibt sie in Fach 1 (morgen fällig).
+- 👤 Lernformen und Lösung stehen auf der Karte in **eigenen Zeilen** unter dem Wort.
+- 👤 Wörter mit **„→ W“** und Eigennamen mit **„→ EV“** sollen nachgeschlagen werden, bei allen Verben, Nomen und Adjektiven die Lernformen ergänzt. Nachgeschlagenes hat die Notiz „(nachgeschlagen)“.
+- 💡 Vor der Abfrage: Sprache, Lektionen, Richtung (Fremd→Deutsch, Deutsch→Fremd, gemischt) und Anzahl auswählen. Bevorzugt kommen Wörter, die oft falsch waren oder fällig sind.
+- 💡 Bewertet wird fair: Artikel, Synonyme und eine von mehreren Bedeutungen zählen. Bei Fehlern gibt es eine kurze Erklärung mit Eselsbrücke. Ergebnisse zählen für den Karteikasten. (Die alte Regel „Formen müssen exakt stimmen“ gilt beim Sprechen nach Klang.)
+- 💡 Jede Liste kommt in eine **Lektion** mit Namen, z. B. „Latein L12“.
+- 💡 **Karteikasten mit 5 Fächern** (Leitner). Gewusst heißt ein Fach weiter, nicht gewusst zurück in Fach 1. Fach n ist alle 2^(n-1) Tage fällig (1, 2, 4, 8, 16).
+- Stilfragen wurden übersprungen. Look von Claude: Königsblau, gezeichneter Karteikasten, linierte Karteikarten (Latein gelb, Englisch rosa), Schriften Atkinson Hyperlegible und Shantell Sans.
