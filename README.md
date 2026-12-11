@@ -12,7 +12,7 @@ Eine reine Web-App (PWA) ohne Server, ohne KI-Schlüssel und ohne Kosten. Freund
 | 2. Fotos, PDF, Word und Text einlesen ohne KI | fertig, getestet |
 | 3. Live-Gespräch über ChatGPT | gebaut; **mit echter Stimme noch nicht erprobt** |
 | 4. Lektion teilen, Sicherung, alte Karten holen | fertig, getestet |
-| 5. Veröffentlichen auf Vercel | **offen, nur mit ausdrücklichem Ja des Nutzers** |
+| 5. Veröffentlichen über GitHub Pages | siehe „Veröffentlichen“ |
 
 Offen:
 
@@ -35,7 +35,7 @@ node test/browser.js echt          # die 6 echten Seiten; nur mit test/privat/ u
 
 Zuletzt: 45 Kern-Tests und 78 Browser-Prüfungen, alle gut. Es muss nichts installiert werden, alle Bibliotheken liegen in `app/vendor/`. Die Browser-Tests legen im Temp-Ordner Profile `vk-test-*` an und räumen sie nicht weg.
 
-**Wie gut ist die Texterkennung?** Gemessen an den 6 Seiten aus `~/Work/school/Latein/Voc` (153 Vokabeln): alle 153 Zeilen richtig getrennt, alle 153 Bedeutungen richtig, lateinische Buchstaben bei 136 von 153 richtig, mit Längenzeichen bei 131 von 153. Rund jede siebte Latein-Zeile braucht also eine Korrektur, dafür ist die Prüftabelle da.
+**Wie gut ist die Texterkennung?** Gemessen an 6 echten Seiten aus dem Latein-Unterricht (153 Vokabeln): alle 153 Zeilen richtig getrennt, alle 153 Bedeutungen richtig, lateinische Buchstaben bei 136 von 153 richtig, mit Längenzeichen bei 131 von 153. Rund jede siebte Latein-Zeile braucht also eine Korrektur, dafür ist die Prüftabelle da.
 
 ## Aufbau
 
@@ -74,13 +74,13 @@ Doppelt heißt: gleiche Lektion, gleiches Wort und gleiche Bedeutung (Längenzei
 
 ## Alte App und Umzug
 
-Die erste Fassung war ein Claude-Artifact: https://claude.ai/artifact/8d7asHeLQw64R7fdNdukLU (Slug `3dbacdc7-38c9-47d9-82c0-baf411ef5ff5`, privat, git-Tag `artifact-v1`). Sie bleibt unverändert, **Claude löscht dort nichts**.
+Die erste Fassung war ein privates Claude-Artifact (git-Tag `artifact-v1`). Sie bleibt unverändert, **Claude löscht dort nichts**.
 
 Die Karten von dort liegen seit dem 11.12.2026 als Sicherung in `umzug/vokabelkartei-sicherung.json` (nur lokal, nicht in git, nie veröffentlichen), mit Lernstand. In der neuen App: Kartei → „Sicherung laden“. Wird in der alten App weitergelernt, ist die Datei veraltet.
 
 ## Veröffentlichen
 
-Nur den Ordner `app/` auf das Vercel-Konto des Nutzers (Team „ItzTp“). Nie `umzug/` oder `test/`. Danach prüfen: Seite öffnet, Foto einlesen geht (die `.gz`-Dateien müssen richtig ankommen), Offline-Start geht.
+Über **GitHub Pages**: Jeder Push auf `main` veröffentlicht den Ordner `app/` (Workflow `.github/workflows/pages.yml`). Nie `umzug/` oder `test/privat/` hochladen, beide stehen in `.gitignore`. Alle Pfade in der App sind relativ, sie läuft deshalb auch im Unterordner `…github.io/vokabelkartei/`. Danach prüfen: Seite öffnet, Foto einlesen geht (die `.gz`-Dateien müssen richtig ankommen), Offline-Start geht.
 
 ## Entscheidungen
 
@@ -94,6 +94,7 @@ Nur den Ordner `app/` auf das Vercel-Konto des Nutzers (Team „ItzTp“). Nie `
 - 💡 Das Gespräch läuft in der **ChatGPT-App** (Sprache ist im Gratis-Konto dabei, mit Limit pro 24 Stunden; ab 13, unter 18 mit Erlaubnis der Eltern). Ein Gratis-Konto lässt sich in keine fremde App einbauen, deshalb kopiert unsere App die Anweisung und liest danach die Ergebniszeile. Geprüft und verworfen: eingebaute Sprach-KI (kostet geschätzt 20 bis 80 Cent pro 10 Minuten), Googles Gratis-Zugang (verbietet Apps für unter 18-Jährige), Claude-Artifact (Freunde bekommen kein Mikrofon).
 - 💡 Einlesen **ohne KI** auf dem Gerät. „Mit KI ergänzen“ (für „→ W“, „→ EV“ und fehlende Lernformen) geht über Kopieren und Einfügen.
 - 💡 git nur lokal. Veröffentlichen erst nach Test und Ja des Nutzers.
+- 👤 Statt Vercel: Code auf **GitHub**. 💡 Keine eigene Android-App (bringt keine neue Funktion, Freunde müssten eine APK von Hand installieren, iPhones gingen leer aus), sondern die Web-App über GitHub Pages; Android installiert sie über Chrome. Eine Play-Store-Fassung (TWA) ginge später ohne neuen Code.
 
 ### 10.12.2026: erste Fassung
 
