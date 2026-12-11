@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vokabelkartei</title>
+<meta name="claude:search" content="Eine Vokabelkartei für Latein und Englisch: Vokabellisten werden per Foto hochgeladen und als Karteikarten erkannt. Gelernt wird mit einem Karteikasten mit fünf Fächern oder in einer Live-Abfrage, in der Claude die Wörter im Gespräch abfragt. Blaue Kopfleiste, gezeichneter Karteikasten und linierte Karteikarten in Gelb und Rosa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Shantell+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<claude-header class="kopf">
+  <a class="marke" href="#kartei">Vokabelkartei</a>
+  <span class="status" id="status" aria-live="polite"></span>
+</claude-header>
+
+<nav class="reiterleiste" aria-label="Bereiche">
+  <a href="#kartei" data-v="kartei">Kartei</a>
+  <a href="#lernen" data-v="lernen">Lernen</a>
+  <a href="#abfrage" data-v="abfrage">Live-Abfrage</a>
+  <a href="#neu" data-v="neu">Hinzufügen</a>
+</nav>
+
+<p class="hinweis" id="speicherhinweis" hidden></p>
+
+<main>
+  <!-- Kartei -->
+  <section class="view" id="v-kartei">
+    <div class="band blau">
+      <div class="wrap kartei-oben">
+        <div class="kasten-spalte">
+          <div class="kopfzeile">
+            <h1>Meine Kartei</h1>
+            <div class="chips" id="filter" role="group" aria-label="Sprache"></div>
+          </div>
+          <div id="kasten"></div>
+        </div>
+        <div class="heute" id="heute"></div>
+      </div>
+    </div>
+    <div class="band">
+      <div class="wrap" id="lektionen"></div>
+    </div>
+  </section>
+
+  <!-- Lernen -->
+  <section class="view" id="v-lernen" hidden>
+    <div class="band">
+      <div class="wrap schmal" id="lernen"></div>
+    </div>
+  </section>
+
+  <!-- Live-Abfrage -->
+  <section class="view" id="v-abfrage" hidden>
+    <div class="band">
+      <div class="wrap schmal" id="abfrage"></div>
+    </div>
+  </section>
+
+  <!-- Hinzufügen -->
+  <section class="view" id="v-neu" hidden>
+    <div class="band">
+      <div class="wrap" id="neu"></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

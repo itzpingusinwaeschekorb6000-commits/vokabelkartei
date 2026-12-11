@@ -1,0 +1,28 @@
+{
+  "lektionen": [
+    { "id": "bsp-la", "name": "Beispiel: Latein Lektion 1", "sprache": "la" },
+    { "id": "bsp-en", "name": "Beispiel: Englisch Unit 1", "sprache": "en" }
+  ],
+  "karten": [
+    { "id": "bsp-la-01", "lektion": "bsp-la", "sprache": "la", "pos": 0, "fach": 3, "wort": "amicus", "formen": "-i m.", "bedeutung": "der Freund", "notiz": "vgl. span. amigo" },
+    { "id": "bsp-la-02", "lektion": "bsp-la", "sprache": "la", "pos": 1, "fach": 2, "wort": "amica", "formen": "-ae f.", "bedeutung": "die Freundin", "notiz": "" },
+    { "id": "bsp-la-03", "lektion": "bsp-la", "sprache": "la", "pos": 2, "fach": 4, "wort": "puella", "formen": "-ae f.", "bedeutung": "das Mädchen", "notiz": "" },
+    { "id": "bsp-la-04", "lektion": "bsp-la", "sprache": "la", "pos": 3, "fach": 1, "wort": "servus", "formen": "-i m.", "bedeutung": "der Sklave, der Diener", "notiz": "vgl. Servus! (Gruß)" },
+    { "id": "bsp-la-05", "lektion": "bsp-la", "sprache": "la", "pos": 4, "fach": 2, "wort": "forum", "formen": "-i n.", "bedeutung": "das Forum, der Marktplatz", "notiz": "" },
+    { "id": "bsp-la-06", "lektion": "bsp-la", "sprache": "la", "pos": 5, "fach": 1, "wort": "laudare", "formen": "laudo, laudavi, laudatum", "bedeutung": "loben", "notiz": "" },
+    { "id": "bsp-la-07", "lektion": "bsp-la", "sprache": "la", "pos": 6, "fach": 1, "wort": "videre", "formen": "video, vidi, visum", "bedeutung": "sehen", "notiz": "vgl. Video" },
+    { "id": "bsp-la-08", "lektion": "bsp-la", "sprache": "la", "pos": 7, "fach": 3, "wort": "venire", "formen": "venio, veni, ventum", "bedeutung": "kommen", "notiz": "" },
+    { "id": "bsp-la-09", "lektion": "bsp-la", "sprache": "la", "pos": 8, "fach": 2, "wort": "magnus", "formen": "-a, -um", "bedeutung": "groß", "notiz": "" },
+    { "id": "bsp-la-10", "lektion": "bsp-la", "sprache": "la", "pos": 9, "fach": 5, "wort": "et", "formen": "", "bedeutung": "und, auch", "notiz": "" },
+    { "id": "bsp-la-11", "lektion": "bsp-la", "sprache": "la", "pos": 10, "fach": 1, "wort": "clamare", "formen": "clamo, clamavi, clamatum", "bedeutung": "rufen, schreien", "notiz": "" },
+    { "id": "bsp-la-12", "lektion": "bsp-la", "sprache": "la", "pos": 11, "fach": 4, "wort": "non", "formen": "", "bedeutung": "nicht", "notiz": "" },
+    { "id": "bsp-en-01", "lektion": "bsp-en", "sprache": "en", "pos": 0, "fach": 3, "wort": "friend", "formen": "", "bedeutung": "der Freund, die Freundin", "notiz": "She is my best friend." },
+    { "id": "bsp-en-02", "lektion": "bsp-en", "sprache": "en", "pos": 1, "fach": 1, "wort": "to go", "formen": "went, gone", "bedeutung": "gehen, fahren", "notiz": "" },
+    { "id": "bsp-en-03", "lektion": "bsp-en", "sprache": "en", "pos": 2, "fach": 2, "wort": "to buy", "formen": "bought, bought", "bedeutung": "kaufen", "notiz": "" },
+    { "id": "bsp-en-04", "lektion": "bsp-en", "sprache": "en", "pos": 3, "fach": 1, "wort": "child", "formen": "Plural: children", "bedeutung": "das Kind", "notiz": "" },
+    { "id": "bsp-en-05", "lektion": "bsp-en", "sprache": "en", "pos": 4, "fach": 4, "wort": "because", "formen": "", "bedeutung": "weil", "notiz": "" },
+    { "id": "bsp-en-06", "lektion": "bsp-en", "sprache": "en", "pos": 5, "fach": 2, "wort": "weather", "formen": "", "bedeutung": "das Wetter", "notiz": "nicht verwechseln: whether = ob" },
+    { "id": "bsp-en-07", "lektion": "bsp-en", "sprache": "en", "pos": 6, "fach": 1, "wort": "to be afraid of", "formen": "", "bedeutung": "Angst haben vor", "notiz": "" },
+    { "id": "bsp-en-08", "lektion": "bsp-en", "sprache": "en", "pos": 7, "fach": 3, "wort": "tired", "formen": "", "bedeutung": "müde", "notiz": "" }
+  ]
+}
