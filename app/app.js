@@ -1,5 +1,8 @@
-{
-'use strict';
+import { openDb } from './speicher.js';
+import { clean, FELDER, SPRACHEN, textZeilen, vokabeln } from './vokabeln.js';
+import { gespraechPrompt, ergebnisLesen } from './gespraech.js';
+import { fotoPrompt, ergaenzenPrompt, zeilenLesen, ergaenzen } from './ki.js';
+import { packen, auspacken, codeAus, sicherung, sicherungLesen, abgleich } from './teilen.js';
 
 /* ---------- Hilfen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,21 +20,11 @@ const store = {
   get(k) { try { return localStorage.getItem('vk-' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('vk-' + k, v); } catch { /* egal */ } }
 };
-const use = name => {
-  const c = window.claude;
-  if (!c || typeof c.use !== 'function') return Promise.resolve(null);
-  return Promise.resolve().then(() => c.use(name)).catch(() => null);
-};
-
-const SPRACHEN = { la: 'Latein', en: 'Englisch' };
-const ADJ = { la: 'lateinische', en: 'englische' };
-const FELDER = ['wort', 'formen', 'bedeutung', 'notiz'];
 const PH = {
   la: { wort: 'Wort, z. B. amicus', formen: 'Formen, z. B. -i m.', bedeutung: 'Bedeutung, z. B. der Freund', notiz: 'Notiz (freiwillig)' },
   en: { wort: 'Wort, z. B. to go', formen: 'Formen, z. B. went, gone', bedeutung: 'Bedeutung, z. B. gehen', notiz: 'Notiz (freiwillig)' }
 };
 const FLABEL = { wort: 'Wort', formen: 'Formen', bedeutung: 'Bedeutung', notiz: 'Notiz' };
-const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const KAMERA = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M6 15h9l3-5h12l3 5h9v24H6z"/><circle cx="24" cy="26" r="8"/></svg>';
 
 /* Karteikasten: gewusst = ein Fach weiter. Nicht gewusst = zurück in Fach 1 und heute weiter fällig.
@@ -47,9 +40,8 @@ const S = {
   mode: 'laden', db: null, lessons: new Map(), cards: new Map(),
   filter: store.get('filter') || 'alle', view: 'kartei',
   sel: { sprache: store.get('sprache') === 'en' ? 'en' : 'la', lessons: [], dir: 'fd', nur: 'faellig', anzahl: 15 },
-  edit: null, draft: null, learn: null, chat: null,
-  pending: 0, capsReady: false, sample: null, imgOk: undefined, imgMax: 0, dict: null, tts: null, listening: false,
-  vorlesen: store.get('vorlesen') === '1'
+  edit: null, draft: null, learn: null, talk: null,
+  pending: 0, install: null
 };
 
 /* ---------- Speichern ---------- */
@@ -78,7 +70,7 @@ async function schreibe(j) {
     }
   } catch (e) {
     console.error(e); gescheitert = true;
-    toast('Speichern hat nicht geklappt. Prüf deine Verbindung und versuch es nochmal.');
+    toast('Speichern hat nicht geklappt. Vielleicht ist der Speicher auf dem Gerät voll.');
   }
   aktiv.delete(j.pfad); S.pending--; status();
   if (S.pending) return pump();
@@ -96,31 +88,30 @@ function patch(n, id, f) { const m = mapOf(n), o = m.get(id); if (!o) return; m.
 function drop(n, id) { mapOf(n).delete(id); if (S.db) write(n + '/' + id, () => S.db.doc(n + '/' + id).delete()); }
 window.addEventListener('beforeunload', e => { if (S.pending) { e.preventDefault(); e.returnValue = ''; } });
 
+/* fertig, sobald alles geladen ist (oder feststeht, dass es nicht geht) */
 async function initDb() {
-  const db = await use('db');
-  if (!db) { S.mode = 'lokal'; refresh(); return; }
-  S.db = db;
-  const got = {};
-  const timer = setTimeout(() => { if (!got.lektionen || !got.karten) { S.mode = 'fehler'; refresh(); } }, 10000);
-  for (const n of ['lektionen', 'karten']) {
-    db.collection(n).onSnapshot(snap => {
-      got[n] = true;
-      const docs = snap.docs.map(d => ({ ...d.data(), id: d.id ?? d.data().id }));
-      if (got.lektionen && got.karten) { clearTimeout(timer); S.mode = 'db'; }
-      server[n] = docs;
-      if (S.pending) waiting[n] = docs; else { delete waiting[n]; setMap(n, docs); }
-      if (got.lektionen && got.karten) refresh();
-    }, err => {
-      console.error(err); clearTimeout(timer); S.mode = 'fehler'; refresh();
-    });
-  }
+  try { S.db = await openDb(); } catch (e) { console.error(e); S.mode = 'lokal'; return; }
+  await new Promise(fertig => {
+    const got = {};
+    const timer = setTimeout(() => { S.mode = 'fehler'; fertig(); }, 10000);
+    for (const n of ['lektionen', 'karten']) {
+      S.db.collection(n).onSnapshot(snap => {
+        got[n] = true;
+        const docs = snap.docs.map(d => d.data());
+        server[n] = docs;
+        if (S.pending) waiting[n] = docs; else { delete waiting[n]; setMap(n, docs); }
+        if (!got.lektionen || !got.karten) return;
+        if (S.mode !== 'db') { clearTimeout(timer); S.mode = 'db'; fertig(); }
+        refresh();
+      });
+    }
+  });
 }
 
 /* ---------- Daten abfragen ---------- */
 const lessonsOf = sp => [...S.lessons.values()].filter(l => sp === 'alle' || l.sprache === sp).sort((a, b) => natural(a.name || '', b.name || ''));
 const cardsOf = lid => [...S.cards.values()].filter(c => c.lektion === lid).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
 const cardsSp = sp => [...S.cards.values()].filter(c => (sp === 'alle' || c.sprache === sp) && S.lessons.has(c.lektion));
-const clean = r => { const o = {}; for (const k of FELDER) o[k] = String(r?.[k] ?? '').trim(); return (o.wort || o.bedeutung) ? o : null; };
 const emptyRow = () => ({ wort: '', formen: '', bedeutung: '', notiz: '' });
 const newCard = (l, vals, pos) => ({ id: newId('k'), lektion: l.id, sprache: l.sprache, ...vals, pos, fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null, erstellt: Date.now() });
 
@@ -159,8 +150,8 @@ function status() {
 }
 function hinweis() {
   const el = $('#speicherhinweis');
-  const t = S.mode === 'lokal' ? 'Speichern ist hier nicht verfügbar. Öffne die Kartei in Claude und melde dich an, sonst gehen Änderungen beim Schließen verloren.'
-    : S.mode === 'fehler' ? 'Die Kartei konnte nicht geladen werden. Prüf deine Verbindung und lade die Seite neu.' : '';
+  const t = S.mode === 'lokal' ? 'In diesem Browser kann die App nichts speichern, vielleicht ist es ein privates Fenster. Beim Schließen sind deine Karten weg.'
+    : S.mode === 'fehler' ? 'Die Kartei konnte nicht geladen werden. Lade die Seite neu.' : '';
   el.textContent = t; el.hidden = !t;
 }
 let toastT;
@@ -193,7 +184,7 @@ function refresh() {
   status(); hinweis();
   if (S.view === 'kartei') renderKartei(true);
   else if (S.view === 'lernen' && !S.learn) renderLernen();
-  else if (S.view === 'abfrage' && !S.chat) renderAbfrage();
+  else if (S.view === 'abfrage' && !S.talk) renderAbfrage();
   else if (S.view === 'neu' && !S.draft?.rows.length && S.draft?.phase !== 'lesen') renderNeu();
 }
 
@@ -220,7 +211,7 @@ function renderKartei(editorBehalten) {
       <div class="gross">${due}</div>
       <p>${due ? `${due === 1 ? 'Karte ist' : 'Karten sind'} heute fällig, von ${plural(cards.length, 'Karte', 'Karten')} im Kasten.` : 'Heute ist nichts mehr fällig. Üben kannst du trotzdem, zum Beispiel in der Live-Abfrage.'}</p>
       <div class="knopfreihe"><button class="btn hell" data-act="lerne-faellig" ${due ? '' : 'disabled'}>Fällige lernen</button><button class="btn rand-hell" data-act="abfrage-start">Live-Abfrage</button></div>`
-    : `<p>Der Kasten ist noch leer. Fotografier deine Vokabelliste, dann füllt er sich.</p><div class="knopfreihe"><a class="btn hell" href="#neu">Foto hinzufügen</a></div>`;
+    : `<p>Der Kasten ist noch leer. Fotografier deine Vokabelliste, dann füllt er sich.</p><div class="knopfreihe"><a class="btn hell" href="#neu">Vokabeln hinzufügen</a></div>`;
 
   if (editorBehalten && S.edit && $('#editor') && S.lessons.has(S.edit.lid)) return; // laufende Bearbeitung nicht wegwerfen
   if (S.edit && !S.lessons.has(S.edit.lid)) S.edit = null;
@@ -232,8 +223,8 @@ function renderKartei(editorBehalten) {
     <a class="btn leer" href="#neu">Neue Lektion</a></div>`;
   if (!ls.length) {
     h += `<div class="leer-zustand"><h3>${f === 'alle' ? 'Noch keine Lektion' : `Noch keine Lektion in ${SPRACHEN[f]}`}</h3>
-      <p>Fotografier eine Vokabelliste aus deinem Buch oder Heft. Claude liest die Wörter mit allen Formen ab, du prüfst sie und speicherst.</p>
-      <div class="knopfreihe"><a class="btn" href="#neu">Foto hinzufügen</a>${S.lessons.size || !['db', 'lokal'].includes(S.mode) ? '' : '<button class="btn leer" data-act="beispiel">Beispiel-Lektionen laden</button>'}</div></div>`;
+      <p>Fotografier eine Vokabelliste aus deinem Buch oder Heft, oder nimm eine PDF- oder Word-Datei. Die App liest die Wörter ab, du prüfst sie und speicherst.</p>
+      <div class="knopfreihe"><a class="btn" href="#neu">Vokabeln hinzufügen</a>${S.lessons.size || !['db', 'lokal'].includes(S.mode) ? '' : '<button class="btn leer" data-act="beispiel">Beispiel-Lektionen laden</button>'}</div></div>`;
   } else {
     for (const sp of ['la', 'en']) {
       const g = ls.filter(l => l.sprache === sp);
@@ -241,7 +232,7 @@ function renderKartei(editorBehalten) {
       h += `<div class="gruppe"><h2><i style="background:var(--${sp})"></i>${SPRACHEN[sp]}</h2>${g.map(lessonRow).join('')}</div>`;
     }
   }
-  el.innerHTML = h;
+  el.innerHTML = h + extrasHTML();
 }
 
 function lessonRow(l) {
@@ -252,7 +243,7 @@ function lessonRow(l) {
     <div class="l-zeile">
       <div><div class="l-name">${esc(l.name || 'Ohne Namen')}</div><div class="l-info">${plural(n, 'Karte', 'Karten')}, ${due} heute fällig</div></div>
       <div class="leiste" role="img" aria-label="Verteilung auf die Fächer 1 bis 5">${seg}</div>
-      <div class="knopfreihe"><button class="btn klein" data-act="l-lernen" ${n ? '' : 'disabled'}>Lernen</button><button class="btn klein leer" data-act="l-abfrage" ${n ? '' : 'disabled'}>Abfragen</button><button class="btn klein leer" data-act="l-edit" aria-expanded="${open}">Bearbeiten</button></div>
+      <div class="knopfreihe"><button class="btn klein" data-act="l-lernen" ${n ? '' : 'disabled'}>Lernen</button><button class="btn klein leer" data-act="l-abfrage" ${n ? '' : 'disabled'}>Abfragen</button><button class="btn klein leer" data-act="l-teilen" ${n ? '' : 'disabled'}>Teilen</button><button class="btn klein leer" data-act="l-edit" aria-expanded="${open}">Bearbeiten</button></div>
     </div>${dop ? `<div class="l-doppelt"><span>${plural(dop, 'Karte ist', 'Karten sind')} doppelt.</span><button class="btn klein leer" data-act="l-doppelt">Doppelte entfernen</button></div>` : ''}${open ? editorHTML(l) : ''}</div>`;
 }
 
@@ -332,6 +323,103 @@ async function loadBeispiel() {
   }
 }
 
+/* ---------- Sichern, teilen, einfügen ---------- */
+const alsApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function extrasHTML() {
+  const inst = alsApp() || store.get('install-weg') || !(iOS || S.install) ? '' : `<div class="panel extra">
+      <h3>Als App aufs ${iOS ? 'iPhone' : 'Gerät'}</h3>
+      <p>${iOS ? 'Tipp in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Mach das, bevor du Karten anlegst: Die App dort hat ihren eigenen Speicher, und Safari löscht Karten, wenn du eine Woche nicht da warst.' : 'Dann liegt die Kartei zwischen deinen anderen Apps und geht auch ohne Internet.'}</p>
+      <div class="knopfreihe">${iOS ? '' : '<button class="btn" data-act="installieren">App installieren</button>'}<button class="btn leer" data-act="install-weg">Nicht mehr zeigen</button></div></div>`;
+  return `${inst}<div class="panel extra">
+      <h3>Sichern und tauschen</h3>
+      <p>Deine Karten liegen nur auf diesem Gerät. Speicher ab und zu eine Sicherung, mit ihr kannst du auch auf ein anderes Gerät umziehen.</p>
+      <div class="knopfreihe">${S.cards.size ? '<button class="btn leer" data-act="s-speichern">Sicherung speichern</button>' : ''}<button class="btn leer" data-act="s-laden">Sicherung laden</button><button class="btn leer" data-act="einfuegen">Geteilte Lektion einfügen</button></div>
+      <input type="file" id="s-datei" hidden></div>`;
+}
+/* Kopieren, das auch dann klappt, wenn im selben Moment eine andere App aufgeht */
+function kopiere(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.className = 'unsichtbar';
+  (document.querySelector('dialog[open]') || document.body).append(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* egal */ }
+  ta.remove();
+  if (!ok) navigator.clipboard?.writeText(text).catch(() => toast('Kopieren hat nicht geklappt.'));
+  return ok;
+}
+function herunterladen(name, text) {
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function teileLektion(lid) {
+  const l = S.lessons.get(lid); if (!l) return;
+  const link = location.origin + location.pathname + '#teilen=' + await packen(l, einmalig(cardsOf(lid)));
+  if (link.length > 8000) { herunterladen(`${l.name || 'Lektion'}.json`, sicherung([l], cardsOf(lid).map(c => ({ ...c, fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null })))); return toast('Die Lektion ist zu groß für einen Link. Schick stattdessen diese Datei.'); }
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { return await navigator.share({ title: `Vokabeln: ${l.name}`, text: `Vokabeln „${l.name}“ für die Vokabelkartei:`, url: link }); } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  kopiere(link); toast('Link kopiert. Schick ihn deinen Freunden.');
+}
+async function lektionAnnehmen(code) {
+  let d;
+  try { d = await auspacken(code); } catch { toast('Dieser Link ist kaputt oder unvollständig.'); return false; }
+  if (S.draft?.rows.some(clean) && !confirm('Du hast noch ungespeicherte Vokabeln. Für die geteilte Lektion verwerfen?')) return false;
+  const da = [...S.lessons.values()].find(l => l.sprache === d.sprache && l.name === d.name);
+  S.draft = { ...neuerEntwurf(d.sprache), lid: da ? da.id : 'neu', name: d.name, rows: d.rows, info: `Das ist die geteilte Lektion „${d.name}“. Speicher sie, dann liegt sie in deinem Kasten.` };
+  if (S.view === 'neu') renderNeu();
+  go('neu');
+  return true;
+}
+function pruefeLink() {
+  const code = codeAus(location.hash); if (!code) return false;
+  history.replaceState(null, '', location.pathname + location.search + '#kartei');
+  lektionAnnehmen(code);
+  return true;
+}
+function ladeSicherung(d) {
+  const l = abgleich(S.lessons, d.lektionen), k = abgleich(S.cards, d.karten);
+  l.forEach(x => put('lektionen', x)); k.forEach(x => put('karten', x));
+  S.filter = 'alle'; store.set('filter', 'alle');
+  toast(k.length ? `${plural(k.length, 'Karte', 'Karten')} aus der Sicherung geladen` : 'Aus der Sicherung war schon alles da.');
+  go('kartei'); renderKartei();
+}
+
+/* Ein Fenster zum Einfügen für alles: Ergebnis aus ChatGPT, Liste, KI-Antwort, geteilte Lektion, Sicherung */
+const EINF = {
+  lektion: ['Geteilte Lektion einfügen', 'Füg den Link oder die Nachricht ein, die du bekommen hast.', 'Darin steckt kein Link zu einer Lektion.'],
+  liste: ['Liste einfügen', 'Eine Vokabel pro Zeile, Wort und Bedeutung mit Tabulator, = oder Strich getrennt. Die Antwort von ChatGPT geht auch.', 'Darin ist keine Vokabelliste zu erkennen.'],
+  ki: ['Antwort von ChatGPT einfügen', 'Kopier in ChatGPT die ganze Antwort und füg sie hier ein.', 'Das passt nicht zur Liste. Kopier die ganze Antwort von ChatGPT.'],
+  ergebnis: ['Ergebnis einfügen', 'Kopier in ChatGPT die Antwort auf „Ergebnis“. Sie sieht so aus: 1=r 2=f 3=r', 'Darin steht kein Ergebnis. Schreib in ChatGPT in denselben Chat „Ergebnis“ und kopier die Antwort.']
+};
+let einfArt = null;
+function oeffneEinfuegen(art) {
+  einfArt = art;
+  const [titel, hilfe] = EINF[art];
+  $('#einf-titel').textContent = titel; $('#einf-hilfe').textContent = hilfe;
+  $('#einf-text').value = ''; $('#einf-fehler').hidden = true;
+  $('#einf-lesen').hidden = !navigator.clipboard?.readText;
+  $('#einfuegen').showModal();
+}
+async function einfuegen() {
+  const text = $('#einf-text').value, zu = () => $('#einfuegen').close(), code = codeAus(text), sich = sicherungLesen(text);
+  if (code) { if (await lektionAnnehmen(code)) return zu(); }
+  else if (sich) { zu(); return ladeSicherung(sich); }
+  else if (einfArt === 'ergebnis' && S.talk) {
+    const res = ergebnisLesen(text, S.talk.ids.length);
+    if (Object.keys(res).length) { zu(); S.talk.res = Object.fromEntries(Object.entries(res).map(([n, ok]) => [S.talk.ids[n - 1], ok])); S.talk.phase = 'pruefen'; return renderAbfrage(); }
+  } else if (einfArt === 'ki' && S.draft) {
+    const neu = ergaenzen(S.draft.rows, text);
+    if (neu) { zu(); S.draft.rows = neu; S.draft.info = 'Ergänzt. Schau nochmal drüber, ob alles stimmt.'; return renderNeu(); }
+  } else if (einfArt === 'liste') {
+    const json = zeilenLesen(text), rows = json.length ? json : /^\s*[\[{]/.test(text) ? [] : vokabeln(textZeilen(text), draft().sprache).rows;
+    if (rows.length) { zu(); dazu(rows); return renderNeu(); }
+  }
+  const f = $('#einf-fehler'); f.textContent = EINF[einfArt][2]; f.hidden = false;
+}
+
 /* ---------- Auswahl für Lernen und Abfrage ---------- */
 function setupHTML(kind) {
   const s = S.sel, sp = s.sprache, ls = lessonsOf(sp), name = SPRACHEN[sp];
@@ -364,8 +452,8 @@ function updateStart(kind) {
   } else {
     const b = $('#abfrage-start'); if (!b) return;
     const m = Math.min(n, S.sel.anzahl);
-    b.textContent = m ? `Abfrage mit ${plural(m, 'Wort', 'Wörtern')} starten` : 'Keine Karten ausgewählt';
-    b.disabled = !m || !S.sample;
+    b.textContent = m ? `Gespräch mit ${plural(m, 'Wort', 'Wörtern')} vorbereiten` : 'Keine Karten ausgewählt';
+    b.disabled = !m;
   }
 }
 
@@ -467,15 +555,13 @@ function renderLearnEnd(el) {
   </div>`;
 }
 
-/* ---------- Live-Abfrage mit Claude ---------- */
+/* ---------- Live-Abfrage: Gespräch in ChatGPT ---------- */
 function renderAbfrage() {
   const el = $('#abfrage');
-  if (S.chat) return renderChat(el);
+  if (S.talk) return renderTalk(el);
   el.innerHTML = `<h1>Live-Abfrage</h1>
-    <p class="leise" style="margin:8px 0 22px">Claude fragt dich ab wie im Unterricht: eine Frage nach der anderen, mit Erklärung bei Fehlern. Du kannst tippen oder sprechen und zwischendurch selbst etwas fragen.</p>
-    ${S.sample ? '' : `<p class="meldung" style="margin-bottom:16px">${S.capsReady ? 'Die Live-Abfrage braucht Claude. Öffne die Kartei in Claude, dann ist sie verfügbar.' : 'Claude wird verbunden …'}</p>`}
+    <p class="leise" style="margin:8px 0 22px">Ein Gespräch wie am Telefon: ChatGPT stellt dir die Fragen und du antwortest mit deiner Stimme. Du brauchst dafür nur ein kostenloses ChatGPT-Konto.</p>
     <form class="panel stapel-form" id="abfrage-form">${setupHTML('abfrage')}
-      ${S.tts ? `<label class="schalter"><input type="checkbox" id="vorlesen" ${S.vorlesen ? 'checked' : ''}>Claudes Antworten vorlesen</label>` : ''}
       <div class="knopfreihe"><button class="btn" type="submit" id="abfrage-start"></button></div>
     </form>`;
   updateStart('abfrage');
@@ -484,217 +570,90 @@ function pickCards(cards, n) {
   const scored = cards.map(c => ({ c, s: (isDue(c) ? 0 : 6) + (c.fach || 1) * 2 - Math.min(c.falsch || 0, 4) + Math.random() * 4 }));
   return shuffle(scored.sort((a, b) => a.s - b.s).slice(0, n).map(x => x.c));
 }
-function quizPrompt(cards, dirs) {
-  const code = cards[0].sprache, sp = SPRACHEN[code];
-  const zeilen = cards.map((c, i) => `${i + 1}. id=${c.id}; Richtung: ${dirs[c.id] === 'df' ? 'Deutsch → ' + sp : sp + ' → Deutsch'}; Wort: ${c.wort}; Formen: ${c.formen || '(keine)'}; Bedeutung: ${c.bedeutung}${c.notiz ? '; Notiz: ' + c.notiz : ''}; Fach ${c.fach || 1} im Karteikasten, bisher ${c.falsch || 0}× falsch`).join('\n');
-  return `Du bist ein freundlicher, genauer Vokabeltrainer und fragst eine Schülerin oder einen Schüler ${sp}-Vokabeln ab. Du sprichst Deutsch und duzt.
-
-So läuft die Abfrage:
-- Stell immer genau eine Frage pro Nachricht. Frag die Vokabeln unten in dieser Reihenfolge ab, jede genau einmal.
-- Richtung „${sp} → Deutsch“: Nenne nur das Wort, ohne seine Formen. ${code === 'la' ? 'Gefragt sind die deutsche Bedeutung und, falls die Vokabel Formen hat, auch die Lernformen: bei Nomen Genitiv und Geschlecht, bei Verben die Stammformen, bei Adjektiven die Endungen.' : 'Gefragt ist die deutsche Bedeutung, und falls die Vokabel Formen hat (z. B. unregelmäßige Verben), auch diese.'}
-- Richtung „Deutsch → ${sp}“: Nenne die deutsche Bedeutung. Gefragt ist das ${ADJ[code]} Wort, und falls die Vokabel Formen hat, alle Formen.
-- Bewerte fair: Fehlender Artikel, Groß- und Kleinschreibung${code === 'la' ? ', Längenzeichen (ā, ē …)' : ''} und eine von mehreren Bedeutungen oder ein passendes Synonym zählen als richtig. Ein kleiner Tippfehler im Deutschen ist ok. Im ${ADJ[code].replace(/e$/, 'en')} Wort und in den Formen muss alles stimmen.
-- Fehlt nur ein Teil (z. B. Bedeutung richtig, aber Genitiv falsch), ist die Antwort falsch. Sag dann genau, was schon gestimmt hat.
-- Sagt die Person „weiß nicht“ oder Ähnliches, ist das falsch.
-- Nach der ersten Antwort zu einer Vokabel rufst du sofort das Werkzeug „ergebnis“ mit id und richtig auf. Erst danach schreibst du deine Rückmeldung.
-- Rückmeldung kurz halten. Richtig: kurzes Lob und die vollständige Lösung. Falsch: die vollständige Lösung, eine kurze Erklärung und, wenn es passt, eine Eselsbrücke, zum Beispiel ein verwandtes deutsches, englisches oder französisches Wort. Dann gleich die nächste Frage.
-- Stellt die Person selbst eine Frage, etwa zur Grammatik, beantworte sie kurz und wiederhole dann deine offene Frage. Das zählt nicht als Antwort.
-- Etwa bei jeder vierten Vokabel darfst du die Frage abwandeln, solange es um dasselbe Wort geht: eine Form bilden lassen, einen kurzen Satz übersetzen lassen oder einen Lückensatz. Bewertet wird trotzdem, ob das Wort gekonnt wurde.
-- Wenn alle Vokabeln dran waren: Frag die falsch beantworteten noch einmal kurz ab (ohne Werkzeug, das zählt nicht mehr). Gib danach eine kurze Zusammenfassung: was gut saß, was noch geübt werden sollte, und ein oder zwei konkrete Tipps. Schreib ganz am Ende in eine eigene Zeile: [ENDE]
-- Will die Person aufhören, gib sofort die kurze Zusammenfassung und dann [ENDE].
-- Schreib schlicht: keine Überschriften, keine Tabellen, keine Emojis. Fremdwörter und Lösungen darfst du **fett** schreiben.
-
-Vokabeln:
-${zeilen}
-
-Beginne jetzt mit einem kurzen Satz zur Begrüßung und der ersten Frage.`;
-}
-function startChat(cards) {
-  if (!cards.length || !S.sample) return;
+/* Die Anweisung wird beim Start festgehalten, damit die Nummern zum Ergebnis passen, auch wenn sich Karten ändern. */
+function startTalk(cards) {
+  if (!cards.length) return;
   const s = S.sel, picked = pickCards(cards, s.anzahl), dirs = {};
   picked.forEach(c => { dirs[c.id] = s.dir === 'mix' ? (Math.random() < 0.5 ? 'fd' : 'df') : s.dir; });
-  S.chat = { ids: picked.map(c => c.id), dirs, res: {}, msgs: [{ role: 'user', content: quizPrompt(picked, dirs) }], done: false, busy: false, err: '', live: '', input: '' };
-  ask();
-  if (S.view !== 'abfrage') go('abfrage');
+  S.talk = { v: 1, ids: picked.map(c => c.id), text: gespraechPrompt(picked, dirs), res: {}, phase: 'los' };
+  if (S.view === 'abfrage') { renderAbfrage(); window.scrollTo(0, 0); } else go('abfrage');
 }
-const md = t => esc(String(t).replace(/\[ENDE\]/g, '').trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*([^*\n]+)\*/g, '<i>$1</i>').replace(/\n/g, '<br>');
-const thinking = t => !t || /^Thinking(\.\.\.|…)?$/.test(String(t).trim());
-function pushUser(t) { const C = S.chat, last = C.msgs[C.msgs.length - 1]; if (last.role === 'user') last.content += '\n\n' + t; else C.msgs.push({ role: 'user', content: t }); }
-function ergebnisTool(C) {
-  return {
-    name: 'ergebnis',
-    description: 'Speichert, ob die erste Antwort auf eine Vokabel richtig war. Genau einmal pro Vokabel aufrufen, direkt nach der Bewertung und vor der Rückmeldung.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'die id der Vokabel aus der Liste' }, richtig: { type: 'boolean' } }, required: ['id', 'richtig'] },
-    execute: ({ id, richtig } = {}) => {
-      if (S.chat !== C) return { gespeichert: false };
-      if (!C.ids.includes(id)) throw new Error('Unbekannte id: ' + id);
-      if (!(id in C.res)) {
-        C.res[id] = !!richtig;
-        const c = S.cards.get(id);
-        if (c) { const f = nextState(c, !!richtig); zwillinge(c).forEach(z => patch('karten', z.id, f)); }
-        chatHead();
-      }
-      return { gespeichert: true, nochOffen: C.ids.filter(x => !(x in C.res)).length };
-    }
-  };
+const talkKarten = () => S.talk.ids.map(id => S.cards.get(id)).filter(Boolean);
+function renderTalk(el) {
+  const T = S.talk, karten = talkKarten();
+  const wortHTML = c => `<b>${esc(c.wort)}${c.formen ? ', ' + esc(c.formen) : ''}</b><span>${esc(c.bedeutung)}</span>`;
+  if (T.phase === 'los') {
+    el.innerHTML = `<h1>Gespräch mit ${plural(T.ids.length, 'Wort', 'Wörtern')}</h1>
+      <ol class="schritte">
+        <li><h3>Anweisung mitnehmen</h3><p>Sie wird kopiert, und ChatGPT geht auf.</p><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" data-act="g-kopieren">Kopieren und ChatGPT öffnen</a></li>
+        <li><h3>Einfügen und anrufen</h3><p>Füg sie in ChatGPT in einen neuen Chat ein und schick sie ab. Tipp dann auf den Sprach-Knopf und sag „Los“.</p></li>
+        <li><h3>Auflegen</h3><p>Wenn ihr fertig seid, beende das Gespräch und schreib in denselben Chat: <b>Ergebnis</b>. Kopier die Antwort.</p></li>
+        <li><h3>Ergebnis abholen</h3><p>Dann wandern die Karten ins richtige Fach.</p><button class="btn" data-act="g-ergebnis">Ergebnis einfügen</button></li>
+      </ol>
+      <details class="panel"><summary>Anweisung ansehen</summary><textarea id="g-text" rows="10" readonly aria-label="Anweisung für ChatGPT">${esc(T.text)}</textarea></details>
+      <div class="knopfreihe" style="margin-top:18px"><button class="btn leer" data-act="g-selbst">Selbst abhaken</button><button class="btn leer" data-act="g-ende">Gespräch verwerfen</button></div>`;
+  } else if (T.phase === 'pruefen') {
+    const n = karten.filter(c => c.id in T.res).length;
+    el.innerHTML = `<h1>Wie war’s?</h1>
+      <p class="leise" style="margin:8px 0 18px">Tipp an, was richtig und was falsch war. Wörter ohne Haken bleiben, wo sie sind.</p>
+      <ul class="wortliste abhaken">${karten.map(c => `<li data-id="${esc(c.id)}"><span class="w">${wortHTML(c)}</span><span class="rf"><button class="rf-r" data-ok="1" aria-pressed="${T.res[c.id] === true}">richtig</button><button class="rf-f" data-ok="0" aria-pressed="${T.res[c.id] === false}">falsch</button></span></li>`).join('')}</ul>
+      <div class="knopfreihe" style="margin-top:18px"><button class="btn" data-act="g-uebernehmen" ${n ? '' : 'disabled'}>${n ? `${plural(n, 'Wort', 'Wörter')} in den Kasten übernehmen` : 'In den Kasten übernehmen'}</button><button class="btn leer" data-act="g-zurueck">Zurück</button></div>`;
+  } else {
+    const wrong = karten.filter(c => T.res[c.id] === false), n = Object.keys(T.res).length, ok = Object.values(T.res).filter(Boolean).length;
+    el.innerHTML = `<div class="ergebnis">
+      <h1>${ok === n ? 'Alles gewusst!' : 'Gespräch geschafft'}</h1>
+      <p class="gross">${ok} von ${n}</p>
+      <p>Gewusste Karten sind ein Fach weiter gewandert.${wrong.length ? ' Die anderen liegen in Fach 1.' : ''}</p>
+      ${wrong.length ? `<h2>Nochmal anschauen</h2><ul class="wortliste">${wrong.map(c => `<li>${wortHTML(c)}</li>`).join('')}</ul>` : ''}
+      <div class="knopfreihe">${wrong.length ? '<button class="btn" data-act="g-lernen">Falsche Wörter lernen</button>' : ''}<button class="btn ${wrong.length ? 'leer' : ''}" data-act="zur-kartei">Zur Kartei</button><button class="btn leer" data-act="g-ende">Neues Gespräch</button></div>
+    </div>`;
+  }
 }
-function ask() {
-  const C = S.chat, s = S.sample;
-  if (!C || C.busy) return;
-  if (!s) { C.err = 'Claude ist hier nicht verfügbar.'; return renderChatIfShown(); }
-  C.busy = true; C.err = ''; C.live = '';
-  const ctrl = new AbortController(); C.ctrl = ctrl;
-  let p;
-  try {
-    p = Promise.resolve(s(C.msgs.map(m => ({ role: m.role, content: m.content })), {
-      cache: false, modelTier: 'default', signal: ctrl.signal, tools: [ergebnisTool(C)],
-      onText: ({ text }) => { if (S.chat !== C) return; C.live = text || ''; updateLive(); }
-    }));
-  } catch (e) { p = Promise.reject(e); }
-  renderChatIfShown();
-  p.then(res => {
-    if (S.chat !== C) return;
-    const text = String(res?.text || '').trim();
-    C.msgs.push({ role: 'assistant', content: text || '…' });
-    if (/\[ENDE\]/.test(text)) C.done = true;
-    speak(text);
-  }).catch(e => {
-    if (S.chat !== C) return;
-    if (ctrl.signal.aborted) {
-      const part = String(e?.text || (thinking(C.live) ? '' : C.live)).trim();
-      if (part) C.msgs.push({ role: 'assistant', content: part });
-      return;
-    }
-    if (e?.code === 'not_granted') { S.sample = null; C.err = 'Claude ist für diese Seite nicht freigegeben. Erlaube Claude in den Einstellungen der Seite und starte die Abfrage neu.'; }
-    else if (e?.code === 'rate_limited') C.err = 'Claude braucht eine kurze Pause. Warte einen Moment und tipp dann auf „Nochmal senden“.';
-    else C.err = 'Claude hat gerade nicht geantwortet. Tipp auf „Nochmal senden“.';
-  }).finally(() => {
-    if (S.chat !== C) return;
-    C.busy = false; C.live = ''; C.ctrl = null;
-    if (C.stopAfter) { C.stopAfter = false; pushUser('Ich möchte jetzt aufhören. Gib mir bitte die Zusammenfassung.'); return ask(); }
-    renderChatIfShown();
-  });
-}
-function renderChatIfShown() { if (S.view === 'abfrage' && S.chat) renderChat($('#abfrage')); }
-function chatStand(C) {
-  const n = C.ids.length, done = Object.keys(C.res).length, ok = Object.values(C.res).filter(Boolean).length;
-  return `${done} von ${plural(n, 'Wort', 'Wörtern')} abgefragt, ${ok} richtig`;
-}
-const dots = C => C.ids.map(id => `<i class="${id in C.res ? (C.res[id] ? 'r' : 'f') : ''}"></i>`).join('');
-function chatHead() {
-  const C = S.chat; if (!C) return;
-  const a = $('#chat-stand'); if (a) a.textContent = chatStand(C);
-  const b = $('#punkte'); if (b) b.innerHTML = dots(C);
-}
-function updateLive() {
-  const C = S.chat, el = $('#live'); if (!el || !C) return;
-  el.classList.toggle('warte', thinking(C.live));
-  el.innerHTML = thinking(C.live) ? 'Claude denkt nach …' : md(C.live);
-  const v = $('#verlauf'); if (v) v.scrollTop = v.scrollHeight;
-}
-function renderChat(el) {
-  const C = S.chat, last = C.msgs[C.msgs.length - 1];
-  const canRetry = !C.busy && last.role === 'user' && !!S.sample;
-  const wrong = C.ids.filter(id => C.res[id] === false).map(id => S.cards.get(id)).filter(Boolean);
-  const okN = Object.values(C.res).filter(Boolean).length, doneN = Object.keys(C.res).length;
-  el.innerHTML = `
-    <div class="chat-kopf">
-      <div><h1>Live-Abfrage</h1><p class="leise" id="chat-stand">${chatStand(C)}</p></div>
-      <div class="knopfreihe">${S.tts ? `<label class="schalter"><input type="checkbox" id="vorlesen" ${S.vorlesen ? 'checked' : ''}>Vorlesen</label>` : ''}${C.done ? '<button class="btn leer klein" data-act="chat-neu">Neue Abfrage</button>' : '<button class="btn leer klein" data-act="aufhoeren">Aufhören</button>'}</div>
-    </div>
-    <div class="punkte" id="punkte" aria-hidden="true" style="margin-bottom:12px">${dots(C)}</div>
-    <div class="verlauf" id="verlauf" aria-live="polite">
-      ${C.msgs.slice(1).map(m => `<div class="msg ${m.role === 'user' ? 'ich' : 'claude'}">${m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : md(m.content)}</div>`).join('')}
-      ${C.busy ? `<div class="msg claude warte" id="live">Claude denkt nach …</div>` : ''}
-      ${C.err || canRetry ? `<div class="msg fehler"><p>${esc(C.err || 'Die Antwort von Claude fehlt noch.')}</p>${canRetry ? '<p style="margin-top:8px"><button class="btn klein" data-act="retry">Nochmal senden</button></p>' : ''}</div>` : ''}
-    </div>
-    <form class="eingabe" id="chat-form" autocomplete="off">
-      ${S.dict ? `<button type="button" class="mic" id="mic" data-act="mic" aria-pressed="${S.listening}" aria-label="Antwort sprechen">${MIC}</button>` : '<span></span>'}
-      <input type="text" id="chat-in" value="${esc(C.input)}" placeholder="${S.dict ? 'Antwort tippen oder sprechen' : 'Antwort tippen'}" aria-label="Deine Antwort" enterkeyhint="send" autocapitalize="off" spellcheck="false">
-      <button class="btn" type="submit" ${C.busy || !S.sample ? 'disabled' : ''}>Senden</button>
-    </form>
-    ${C.done ? `<div class="panel ergebnis" style="margin-top:18px">
-      <h2>${okN} von ${doneN || C.ids.length} richtig</h2>
-      ${wrong.length ? `<ul class="wortliste">${wrong.map(c => `<li><b>${esc(c.wort)}${c.formen ? ', ' + esc(c.formen) : ''}</b><span>${esc(c.bedeutung)}</span></li>`).join('')}</ul>` : '<p>Alles gewusst. Stark!</p>'}
-      <div class="knopfreihe">${wrong.length ? '<button class="btn" data-act="chat-lernen">Falsche Wörter lernen</button>' : ''}<button class="btn leer" data-act="chat-neu">Neue Abfrage</button><button class="btn leer" data-act="zur-kartei">Zur Kartei</button></div>
-    </div>` : ''}`;
-  if (C.busy) updateLive();
-  const v = $('#verlauf'); v.scrollTop = v.scrollHeight;
-  if (!C.busy && matchMedia('(pointer: fine)').matches) $('#chat-in')?.focus({ preventScroll: true });
-}
-async function sendClick() {
-  const C = S.chat; if (!C || C.busy) return;
-  if (S.listening && S.dict) { try { await S.dict.stop(); } catch { /* egal */ } }
-  const inp = $('#chat-in'), text = (inp ? inp.value : C.input || '').trim();
-  if (!text || C !== S.chat) return;
-  dictAn = false;
-  if (C.msgs.length === 1) { C.input = text; return ask(); } // Claude hat noch nichts gefragt: Text behalten, neu versuchen
-  try { S.tts?.stop(); } catch { /* egal */ }
-  pushUser(text); C.input = ''; dictBase = '';
-  ask();
-}
-function stopChat() {
-  const C = S.chat; if (!C) return;
-  if (C.msgs.length === 1) { C.ctrl?.abort(); S.chat = null; return renderAbfrage(); }
-  if (C.busy) { C.stopAfter = true; C.ctrl?.abort(); }
-  else { pushUser('Ich möchte jetzt aufhören. Gib mir bitte die Zusammenfassung.'); ask(); }
-}
-function speak(t) {
-  if (!S.vorlesen || !S.tts) return;
-  const plain = String(t).replace(/\[ENDE\]/g, '').replace(/\*\*/g, '').trim().slice(0, 2000);
-  if (!plain) return;
-  S.tts.speak(plain).catch(e => { if (e?.code === 'not_granted') { S.tts = null; S.vorlesen = false; renderChatIfShown(); } });
-}
-let dictBase = '', dictAn = false;
-function micClick() {
-  const d = S.dict; if (!d) return;
-  if (S.listening) { d.stop().catch(() => {}); return; }
-  const inp = $('#chat-in');
-  dictBase = inp && inp.value.trim() ? inp.value.replace(/\s*$/, ' ') : '';
-  try { S.tts?.stop(); } catch { /* egal */ }
-  dictAn = true;
-  d.start().catch(e => {
-    if (e?.code === 'not_granted') { S.dict = null; renderChatIfShown(); toast('Das Mikrofon ist aus. Du kannst weiter tippen.'); }
-  });
-}
-function setDictation(d) {
-  const fill = v => { if (!dictAn) return; const inp = $('#chat-in'); if (inp) inp.value = v; if (S.chat) S.chat.input = v; };
-  d.onPartial(({ text }) => fill(dictBase + (text || '')));
-  d.onFinal(({ text }) => { if (text) dictBase += text.trim() + ' '; fill(dictBase); });
-  d.onState(({ state }) => { S.listening = state === 'listening'; $('#mic')?.setAttribute('aria-pressed', S.listening); });
+function talkUebernehmen() {
+  const T = S.talk;
+  T.res = Object.fromEntries(Object.entries(T.res).filter(([id]) => S.cards.has(id)));
+  for (const [id, ok] of Object.entries(T.res)) { const c = S.cards.get(id), f = nextState(c, ok); zwillinge(c).forEach(z => patch('karten', z.id, f)); }
+  T.phase = 'fertig'; renderAbfrage(); window.scrollTo(0, 0);
 }
 
-/* ---------- Hinzufügen per Foto ---------- */
+/* ---------- Hinzufügen: Fotos, Dateien, Text ---------- */
+const neuerEntwurf = sprache => ({ sprache, lid: 'neu', name: '', rows: [], phase: 'fotos', fotos: [], msg: '', info: '', weg: [] });
 function draft() {
-  return S.draft || (S.draft = { sprache: S.filter !== 'alle' ? S.filter : S.sel.sprache, lid: 'neu', name: '', rows: [], phase: 'fotos', fotos: [], msg: '', info: '' });
+  return S.draft || (S.draft = neuerEntwurf(S.filter !== 'alle' ? S.filter : S.sel.sprache));
 }
+const CHATGPT = 'href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer"';
 function renderNeu() {
   const D = draft(), el = $('#neu'), ls = lessonsOf(D.sprache), reading = D.phase === 'lesen';
   if (D.lid !== 'neu' && !S.lessons.has(D.lid)) D.lid = 'neu';
-  const okRows = D.rows.map(clean).filter(Boolean).length;
+  const gute = D.rows.map(clean).filter(Boolean), okRows = gute.length, ohne = gute.filter(r => !r.bedeutung).length;
   const offen = D.fotos.filter(f => !f.gelesen).length;
   el.innerHTML = `
     <h1>Vokabeln hinzufügen</h1>
-    <p class="leise" style="margin:8px 0 24px">Fotografier die Vokabelliste möglichst gerade, hell und scharf. Claude liest die Wörter mit allen Formen ab, du prüfst sie und speicherst.</p>
+    <p class="leise" style="margin:8px 0 24px">Fotografier die Vokabelliste gerade, hell und scharf, oder nimm eine Datei. Die App liest sie auf deinem Gerät, nichts wird hochgeladen. Du prüfst die Wörter und speicherst.</p>
     <div class="neu-raster">
       <div class="stapel-form">
         <fieldset ${reading ? 'disabled' : ''}><legend class="legende">Sprache</legend><div class="wahl">${Object.entries(SPRACHEN).map(([k, t]) => `<label><input type="radio" name="n-sprache" value="${k}" ${k === D.sprache ? 'checked' : ''}>${t}</label>`).join('')}</div></fieldset>
         <label class="feld"><span>Lektion</span><select id="n-lek" ${reading ? 'disabled' : ''}><option value="neu">Neue Lektion anlegen</option>${ls.map(l => `<option value="${esc(l.id)}" ${D.lid === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         ${D.lid === 'neu' ? `<label class="feld"><span>Name der neuen Lektion</span><input type="text" id="n-name" value="${esc(D.name)}" placeholder="${D.sprache === 'la' ? 'z. B. Lektion 12' : 'z. B. Unit 3'}"></label>` : ''}
-        <button type="button" class="ablage" id="ablage" data-act="foto-waehlen">${KAMERA}<span><b>Foto aufnehmen oder auswählen</b><br><span class="leise">Mehrere Fotos gehen auch, zum Beispiel eine Doppelseite. Hierher ziehen oder einfügen klappt auch.</span></span></button>
-        <input type="file" id="n-datei" accept="image/*" multiple hidden>
-        ${D.fotos.length ? `<div class="fotos">${D.fotos.map((f, i) => `<div class="foto"><img src="${f.url}" alt="Foto ${i + 1}, antippen zum Vergrößern">${f.gelesen ? '<span class="gelesen">gelesen</span>' : ''}<button type="button" ${reading ? 'disabled' : ''} data-foto-weg="${i}" aria-label="Foto ${i + 1} entfernen">×</button></div>`).join('')}</div>` : ''}
-        <div class="knopfreihe"><button class="btn" data-act="erkennen" ${offen && S.sample && !reading ? '' : 'disabled'}>${offen && offen < D.fotos.length ? `${plural(offen, 'neues Foto', 'neue Fotos')} erkennen` : 'Vokabeln erkennen'}</button><button class="btn leer" data-act="n-zeile">Ohne Foto eintippen</button></div>
-        ${S.capsReady && !S.sample ? '<p class="leise">Die Foto-Erkennung braucht Claude. Hier kannst du die Vokabeln nur eintippen.</p>' : ''}
+        <button type="button" class="ablage" id="ablage" data-act="foto-waehlen">${KAMERA}<span><b>Foto oder Datei auswählen</b><br><span class="leise">Fotos, PDF, Word oder Text, auch mehrere auf einmal. Hierher ziehen oder einfügen klappt auch.</span></span></button>
+        <input type="file" id="n-datei" accept="image/*,.pdf,.docx,.txt,.csv,.tsv" multiple hidden>
+        ${D.fotos.length ? `<div class="fotos">${D.fotos.map((f, i) => `<div class="foto">${f.url ? `<img src="${f.url}" alt="Foto ${i + 1}, antippen zum Vergrößern">` : `<div class="datei">${esc(f.name)}</div>`}${f.gelesen ? '<span class="gelesen">gelesen</span>' : ''}<button type="button" ${reading ? 'disabled' : ''} data-foto-weg="${i}" aria-label="${esc(f.name || 'Foto ' + (i + 1))} entfernen">×</button></div>`).join('')}</div>` : ''}
+        <div class="knopfreihe"><button class="btn" data-act="erkennen" ${offen && !reading ? '' : 'disabled'}>Vokabeln erkennen</button><button class="btn leer" data-act="liste-einfuegen">Liste einfügen</button><button class="btn leer" data-act="n-zeile">Eintippen</button></div>
+        <details class="panel extra"><summary>Das Foto wird schlecht erkannt?</summary>
+          <p>Bei Handschrift oder dunklen Fotos liest ChatGPT besser. Kopier die Anweisung, schick sie dort zusammen mit deinen Fotos ab und füg die Antwort hier ein.</p>
+          <div class="knopfreihe"><a class="btn leer klein" ${CHATGPT} data-act="ki-foto">Kopieren und ChatGPT öffnen</a><button class="btn leer klein" data-act="liste-einfuegen">Antwort einfügen</button></div></details>
       </div>
       <div class="stapel-form">
-        ${reading ? '<div class="lesen"><span class="spinner"></span><span id="lese-status">Claude liest das Foto …</span><button class="btn klein leer" data-act="lesen-stop" style="margin-left:auto">Abbrechen</button></div>' : ''}
+        ${reading ? '<div class="lesen"><span class="spinner"></span><span id="lese-status" aria-live="polite">Texterkennung startet …</span><button class="btn klein leer" data-act="lesen-stop" style="margin-left:auto">Abbrechen</button></div>' : ''}
         ${D.msg ? `<p class="meldung">${esc(D.msg)}</p>` : ''}
         ${D.rows.length ? `
           <div class="lektionen-kopf" id="pruefen"><h2>${plural(D.rows.length, 'Vokabel', 'Vokabeln')} prüfen</h2><span class="leise">Korrigier, was falsch erkannt wurde.</span></div>
           ${D.info ? `<p class="meldung gut">${esc(D.info)}</p>` : ''}
           ${tableHTML(D.rows, D.sprache)}
           <div class="knopfreihe"><button class="btn leer klein" data-act="n-zeile">Zeile hinzufügen</button></div>
+          ${D.weg?.length ? `<details class="panel extra"><summary>${plural(D.weg.length, 'Zeile', 'Zeilen')} weggelassen</summary><p>${D.weg.map(esc).join('<br>')}</p></details>` : ''}
+          ${okRows && !reading ? `<div class="panel extra"><h3>Mit KI ergänzen</h3><p>${ohne ? `Bei ${plural(ohne, 'Wort', 'Wörtern')} fehlt die Bedeutung. ` : ''}ChatGPT kann Fehlendes nachtragen und Lesefehler verbessern: kopieren, in ChatGPT einfügen, die Antwort hier einfügen.</p>
+            <div class="knopfreihe"><a class="btn leer klein" ${CHATGPT} data-act="ki-kopieren">Kopieren und ChatGPT öffnen</a><button class="btn leer klein" data-act="ki-antwort">Antwort einfügen</button></div></div>` : ''}
           <div class="knopfreihe"><button class="btn" data-act="n-speichern" ${okRows && !reading ? '' : 'disabled'}>${plural(okRows, 'Karte', 'Karten')} speichern</button><button class="btn leer" data-act="n-verwerfen">Verwerfen</button></div>`
         : reading ? '' : '<div class="panel leise">Hier erscheinen die erkannten Vokabeln zum Prüfen.</div>'}
       </div>
@@ -708,123 +667,73 @@ async function shrink(file) {
     cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
     bmp.close?.();
-    return await new Promise(r => cv.toBlob(b => r(b), 'image/jpeg', 0.88));
-  } catch {
-    return /^image\/(jpeg|png|webp|gif)$/.test(file.type) ? file : null;
-  }
+    return await new Promise(r => cv.toBlob(b => r(b), 'image/jpeg', 0.92));
+  } catch { return null; }
 }
-async function addFotos(files) {
+async function addDateien(list) {
   const D = draft();
-  const list = [...(files || [])].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || ''));
-  if (!list.length) return;
-  let bad = 0;
+  let bild = 0, fremd = 0;
   for (const f of list) {
-    const blob = await shrink(f);
-    if (S.draft !== D) return;
-    if (blob) D.fotos.push({ blob, url: URL.createObjectURL(blob) }); else bad++;
+    const name = f.name || '';
+    if (f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name)) {
+      const blob = await shrink(f);
+      if (S.draft !== D) return;
+      if (blob) D.fotos.push({ datei: blob, name, url: URL.createObjectURL(blob) }); else bild++;
+    } else if (/\.(pdf|docx|txt|csv|tsv|md)$/i.test(name)) D.fotos.push({ datei: f, name });
+    else fremd++;
   }
-  D.msg = bad ? 'Ein Foto konnte nicht geöffnet werden. iPhone-Fotos im HEIC-Format gehen hier nicht: Stell in den Kamera-Einstellungen „Maximale Kompatibilität“ ein oder schick einen Screenshot vom Foto.' : '';
+  D.msg = bild ? 'Ein Foto konnte nicht geöffnet werden. Mach einen Screenshot davon und nimm den.'
+    : fremd ? 'Diese Datei kann die App nicht lesen. Es gehen Fotos, PDF, Word (.docx) und Text.' : '';
   if (S.view === 'neu') renderNeu();
 }
-function extractPrompt(sp) {
-  const la = sp === 'la';
-  return `Auf den Fotos ist eine ${la ? 'lateinische' : 'englische'} Vokabelliste aus einem Schulbuch oder Heft, mit deutschen Bedeutungen.
-Lies ALLE Vokabeln ab, in der Reihenfolge der Liste, bei mehreren Fotos nacheinander.
-
-Antworte nur mit JSON: einem Array von Objekten mit den Schlüsseln "wort", "formen", "bedeutung" und "notiz". Kein Text davor oder danach, keine Code-Blöcke.
-
-- "wort": ${la ? 'die erste Form, so wie sie in der Liste steht (z. B. "amicus", "laudare", "magnus").' : 'das englische Wort oder der Ausdruck (z. B. "to go", "to be afraid of").'}
-- "formen": ${la ? 'alle Lernformen ohne das erste Wort: bei Nomen Genitiv und Geschlecht (z. B. "-i m." oder "amici m."), bei Verben die Stammformen (z. B. "laudo, laudavi, laudatum"), bei Adjektiven die Endungen (z. B. "-a, -um"). Stehen sie in der Liste, übernimm sie genau so. Fehlen sie bei einem Verb, Nomen oder Adjektiv ganz oder teilweise, ergänze sie aus deinem Wissen. Leerer Text nur bei Wörtern ohne Lernformen (z. B. "et", "in", "non").' : 'unregelmäßige Formen (z. B. "went, gone" oder Plural "children"). Fehlen sie bei einem unregelmäßigen Verb oder Nomen, ergänze sie. Lautschrift weglassen. Leerer Text bei regelmäßigen Wörtern.'}
-- "bedeutung": die deutsche Bedeutung oder die Bedeutungen wie angegeben, mehrere mit Komma getrennt. Steht dort nur ein Verweis wie "→ W" (selbst nachschlagen) oder "→ EV" (Eigennamen) oder gar nichts, schlag das Wort selbst nach: trag die Bedeutung ein, die zu den anderen Wörtern der Liste passt, bei Eigennamen eine kurze Erklärung wie "Merkur (Götterbote)".
-- "notiz": kurze Zusatzinfos aus der Liste, z. B. ${la ? 'Konstruktion ("+ Akk."), Fremdwörter oder verwandte Wörter' : 'Beispielsatz, Gegenteil oder Hinweise'}. Hast du die Bedeutung selbst nachgeschlagen, schreib den Verweis und "(nachgeschlagen)" dazu, z. B. "→ W (nachgeschlagen)". Leerer Text, wenn nichts.
-
-Übernimm die Schreibweise${la ? ' und Längenzeichen (ā, ē, ī, ō, ū)' : ''} genau wie im Bild. Nimm nur Wörter auf, die auf dem Foto stehen, jedes nur einmal. Ein Wort mit zwei getrennten Einträgen und verschiedenen Bedeutungen bleibt zweimal. Kannst du etwas nicht sicher lesen, schreib deine beste Lesung und häng " ?" an. Überschriften, Seitenzahlen, Übungen und Grammatik-Kästen lässt du weg.`;
+/* neue Zeilen an die Liste hängen, Doppelte weglassen */
+function dazu(rows) {
+  const D = draft();
+  D.rows = D.rows.filter(r => clean(r));
+  const neu = ohneDoppelte(rows, D.rows);
+  D.rows = D.rows.concat(neu);
+  return neu.length;
 }
-function parseRows(t) {
-  t = String(t || '').replace(/```(?:json)?/gi, '');
-  const a = t.indexOf('[');
-  if (a < 0) return [];
-  let arr = null;
-  try { arr = JSON.parse(t.slice(a, t.lastIndexOf(']') + 1)); }
-  catch { try { arr = JSON.parse(t.slice(a, t.lastIndexOf('}') + 1) + ']'); } catch { return []; } }
-  if (!Array.isArray(arr)) return [];
-  return arr.map(o => clean(o && typeof o === 'object' ? o : {})).filter(Boolean);
-}
-function fotoFehler(e) {
-  const code = e?.code || '';
-  let t;
-  if (code === 'not_granted') { S.sample = null; t = 'Claude ist für diese Seite nicht freigegeben. Du kannst die Vokabeln eintippen.'; }
-  else if (code === 'images_unavailable') { S.imgOk = false; t = 'Claude kann hier gerade keine Bilder lesen. Tipp die Vokabeln ein oder versuch es später nochmal.'; }
-  else if (code === 'rate_limited') t = 'Claude braucht eine kurze Pause. Versuch es in einer Minute nochmal.';
-  else if (code === 'image_rejected') t = 'Ein Foto wurde nicht angenommen, weil es zu groß ist oder ein ungewohntes Format hat. Entfern es und versuch es mit einem Screenshot davon.';
-  else if (code === 'session_expired') t = 'Du bist nicht mehr angemeldet. Lade die Seite neu und melde dich wieder an.';
-  else if (code === 'refused') t = 'Claude wollte dieses Foto nicht lesen. Versuch es mit einem anderen Foto.';
-  else t = 'Das Foto konnte nicht gelesen werden. Versuch es nochmal.';
-  return code ? `${t} (Fehlercode: ${code})` : t;
-}
-/* Claude nimmt pro Anfrage nur limits().images.maxCount Bilder an.
-   Mehr Fotos werden nacheinander in Portionen gelesen; gelesene Fotos werden nicht noch einmal geschickt. */
-function erkennen() {
-  const D = draft(), s = S.sample;
-  const offen = D.fotos.filter(f => !f.gelesen);
-  if (!s || !offen.length || D.phase === 'lesen') return;
-  if (S.imgOk === false) { D.msg = 'Claude kann hier gerade keine Bilder lesen. Tipp die Vokabeln ein oder versuch es später nochmal.'; return renderNeu(); }
-  const max = Math.max(1, S.imgMax || 1);
-  const portionen = [];
-  for (let i = 0; i < offen.length; i += max) portionen.push(offen.slice(i, i + max));
+async function erkennen() {
+  const D = draft(), offen = D.fotos.filter(f => !f.gelesen);
+  if (!offen.length || D.phase === 'lesen') return;
   const ctrl = new AbortController();
-  D.phase = 'lesen'; D.msg = ''; D.info = ''; D.ctrl = ctrl;
-  const nr = f => D.fotos.indexOf(f) + 1;
-  let gefunden = 0, doppelt = 0, unsicher = 0, gekuerzt = false;
-  const leer = [];
-  const zeige = (b, n) => {
-    const st = $('#lese-status'); if (!st) return;
-    const von = nr(b[0]), bis = nr(b[b.length - 1]);
-    const was = D.fotos.length === 1 ? 'das Foto' : von === bis ? `Foto ${von} von ${D.fotos.length}` : `Foto ${von} bis ${bis} von ${D.fotos.length}`;
-    st.textContent = `Claude liest ${was} …` + (gefunden + n ? ` ${plural(gefunden + n, 'Vokabel', 'Vokabeln')} gefunden` : '');
-  };
-  const lies = b => s(extractPrompt(D.sprache), {
-    images: b.map(f => f.blob), modelTier: 'complex', signal: ctrl.signal,
-    onText: ({ text }) => zeige(b, (String(text || '').match(/"wort"\s*:/g) || []).length)
-  });
-  // Der erste Aufruf passiert noch direkt im Klick (wegen der Zustimmung), die weiteren danach.
-  const run = async () => {
-    for (const b of portionen) {
-      const anfrage = lies(b);
-      zeige(b, 0);
-      const res = await anfrage;
-      if (S.draft !== D || ctrl.signal.aborted) return;
-      const alle = parseRows(res?.text);
-      if (!alle.length) { leer.push(...b.map(nr)); continue; }
-      b.forEach(f => { f.gelesen = true; });
-      D.rows = D.rows.filter(r => clean(r));
-      const rows = ohneDoppelte(alle, D.rows);
-      D.rows = D.rows.concat(rows);
-      doppelt += alle.length - rows.length;
-      gefunden += rows.length;
-      unsicher += rows.filter(r => FELDER.some(f => /\?\s*$/.test(r[f]))).length;
-      gekuerzt = gekuerzt || !!res?.truncated;
-      if (S.view === 'neu' && b !== portionen[portionen.length - 1]) renderNeu();
-    }
-  };
-  const p = run();
+  const weg = () => S.draft !== D || ctrl.signal.aborted;
+  Object.assign(D, { phase: 'lesen', msg: '', info: '', weg: [], ctrl });
   renderNeu();
-  zeige(portionen[0], 0);
-  p.then(() => {
-    if (S.draft !== D || ctrl.signal.aborted) return;
-    if (leer.length) D.msg = `Auf ${leer.length === 1 ? 'Foto ' + leer[0] : 'den Fotos ' + leer.join(', ')} wurde keine Vokabelliste erkannt. Fotografier die Liste gerade von oben, hell und scharf, und versuch es nochmal.`;
-    if (gefunden) D.info = gekuerzt ? 'Die Liste war sehr lang. Prüf am Ende, ob Wörter fehlen.'
-      : unsicher ? `${plural(unsicher, 'Zeile war', 'Zeilen waren')} schwer zu lesen und ${unsicher === 1 ? 'ist' : 'sind'} mit „?“ markiert. Vergleich sie mit dem Foto.`
-      : 'Erkannt. Vergleich die Zeilen kurz mit dem Foto, dann speichern.';
-    if (doppelt) D.info = `${D.info} ${plural(doppelt, 'Vokabel war', 'Vokabeln waren')} doppelt und ${doppelt === 1 ? 'steht' : 'stehen'} nur einmal in der Liste.`.trim();
-  }).catch(e => {
-    if (S.draft !== D || ctrl.signal.aborted) return;
-    D.msg = fotoFehler(e) + (gefunden ? ' Die Vokabeln von den Fotos davor stehen schon in der Liste.' : '');
-  }).finally(() => {
-    if (S.draft !== D) return;
-    D.phase = 'fotos'; D.ctrl = null;
-    if (S.view === 'neu') { renderNeu(); if (D.rows.length && matchMedia('(max-width: 900px)').matches) $('#pruefen')?.scrollIntoView({ block: 'start' }); }
-  });
+  let gefunden = 0, doppelt = 0, i = 0, leser = null;
+  const leer = [], von = offen.length > 1 ? () => ` (${i} von ${offen.length})` : () => '';
+  const melde = t => { const st = $('#lese-status'); if (st && !weg()) st.textContent = t + von(); };
+  const heisst = f => f.url ? `Foto ${D.fotos.indexOf(f) + 1}` : `„${f.name}“`;
+  try {
+    const { oeffneLeser } = await import('./einlesen.js');
+    leser = oeffneLeser({ sprache: D.sprache, melde });
+    ctrl.signal.addEventListener('abort', () => leser.zu());
+    for (const f of offen) {
+      if (weg()) return;
+      i++;
+      const { rows, ignoriert } = await leser.lies(f.datei, f.name);
+      if (weg()) return;
+      D.weg.push(...ignoriert);
+      if (!rows.length) { leer.push(heisst(f)); continue; }
+      f.gelesen = true;
+      const n = dazu(rows);
+      gefunden += n; doppelt += rows.length - n;
+    }
+    if (leer.length) D.msg = `In ${leer.join(', ')} wurde keine Vokabelliste erkannt. Fotografier sie gerade von oben, hell und scharf.`;
+  } catch (e) {
+    if (weg()) return;
+    console.error(e);
+    D.msg = navigator.onLine === false ? 'Für die Texterkennung brauchst du beim ersten Mal Internet. Danach geht sie auch ohne.'
+      : `${i ? heisst(offen[i - 1]) : 'Das'} konnte nicht gelesen werden. Versuch es nochmal oder nimm ein anderes Foto.`;
+  } finally {
+    leser?.zu();
+    if (!weg()) {
+      if (gefunden || doppelt) D.info = `${plural(gefunden, 'Vokabel', 'Vokabeln')} erkannt.${doppelt ? ` ${doppelt} doppelte weggelassen.` : ''} Vergleich sie kurz mit dem Original, dann speichern.`;
+      D.phase = 'fotos'; D.ctrl = null;
+      if (S.view === 'neu') { renderNeu(); if (D.rows.length && matchMedia('(max-width: 900px)').matches) $('#pruefen')?.scrollIntoView({ block: 'start' }); }
+    }
+  }
 }
 function saveDraft() {
   const D = draft();
@@ -840,10 +749,11 @@ function saveDraft() {
     if (!name) { D.msg = 'Gib der Lektion noch einen Namen, zum Beispiel „Lektion 12“.'; renderNeu(); $('#n-name')?.focus(); return; }
     l = { id: newId('l'), name, sprache: D.sprache, erstellt: Date.now() };
     put('lektionen', l);
+    navigator.storage?.persist?.().catch(() => {}); // Browser bitten, die Karten nicht von selbst wegzuräumen
   }
   const start = Math.max(-1, ...vorhanden.map(c => c.pos ?? 0)) + 1;
   rows.forEach((r, i) => put('karten', newCard(l, r, start + i)));
-  D.fotos.forEach(f => URL.revokeObjectURL(f.url));
+  D.fotos.forEach(f => f.url && URL.revokeObjectURL(f.url));
   S.draft = null; S.filter = l.sprache; store.set('filter', l.sprache);
   toast(`${plural(rows.length, 'Karte', 'Karten')} in „${l.name}“ gespeichert${gesamt > rows.length ? `, ${gesamt - rows.length} doppelte weggelassen` : ''}`);
   go('kartei');
@@ -863,23 +773,25 @@ document.addEventListener('click', e => {
     return;
   }
   const fw = t.closest('[data-foto-weg]');
-  if (fw) { const D = draft(); const [x] = D.fotos.splice(+fw.dataset.fotoWeg, 1); if (x) URL.revokeObjectURL(x.url); return renderNeu(); }
+  if (fw) { const D = draft(); const [x] = D.fotos.splice(+fw.dataset.fotoWeg, 1); if (x?.url) URL.revokeObjectURL(x.url); return renderNeu(); }
   const img = t.closest('.foto img');
   if (img) { img.parentElement.classList.toggle('foto-gross'); return; }
   if (t.closest('#karte')) return flip();
+  const rf = t.closest('[data-ok]');
+  if (rf) { const id = rf.closest('[data-id]').dataset.id, ok = rf.dataset.ok === '1'; if (S.talk.res[id] === ok) delete S.talk.res[id]; else S.talk.res[id] = ok; const y = scrollY; renderAbfrage(); return window.scrollTo(0, y); }
   const a = t.closest('[data-act]');
   if (!a) return;
   const lid = a.closest('[data-lid]')?.dataset.lid;
   const D = S.draft;
   switch (a.dataset.act) {
     case 'lerne-faellig': return startLearn(cardsSp(S.filter).filter(isDue), S.sel.dir);
-    case 'abfrage-start': if (S.filter !== 'alle') { S.sel.sprache = S.filter; S.sel.lessons = []; } if (S.chat?.done) S.chat = null; return go('abfrage');
+    case 'abfrage-start': if (S.filter !== 'alle') { S.sel.sprache = S.filter; S.sel.lessons = []; } if (S.talk?.phase === 'fertig') S.talk = null; return go('abfrage');
     case 'beispiel': return loadBeispiel();
     case 'l-lernen': case 'l-abfrage': {
       const l = S.lessons.get(lid); if (!l) return;
       S.sel.sprache = l.sprache; S.sel.lessons = [lid];
       if (a.dataset.act === 'l-lernen') { S.learn = null; return go('lernen'); }
-      S.chat?.ctrl?.abort(); S.chat = null; return go('abfrage');
+      S.talk = null; return go('abfrage');
     }
     case 'l-doppelt': if (armed(a)) entferneDoppelte(lid); return;
     case 'l-edit': if (S.edit?.lid === lid) return closeEdit(); return openEdit(lid);
@@ -895,18 +807,32 @@ document.addEventListener('click', e => {
     case 'lern-ende': { const L = S.learn; if (!L) return; if (L.gewusst.length || Object.keys(L.verpasst).length) L.ende = true; else S.learn = null; return renderLernen(); }
     case 'lern-nochmal': { const L = S.learn, wrong = Object.keys(L.verpasst).filter(id => S.cards.has(id)); S.learn = neueRunde(shuffle(wrong), L.dirs, true); return renderLernen(); }
     case 'lern-neu': S.learn = null; return renderLernen();
-    case 'zur-kartei': S.learn = null; if (S.chat?.done) S.chat = null; return go('kartei');
-    case 'mic': return micClick();
-    case 'retry': if (S.chat) { S.chat.err = ''; ask(); } return;
-    case 'aufhoeren': return stopChat();
-    case 'chat-neu': if (S.chat?.ctrl) S.chat.ctrl.abort(); S.chat = null; try { S.tts?.stop(); } catch { /* egal */ } return renderAbfrage();
-    case 'chat-lernen': { const C = S.chat, wrong = C.ids.filter(id => C.res[id] === false).map(id => S.cards.get(id)).filter(Boolean); S.chat = null; return startLearn(wrong, S.sel.dir); }
+    case 'zur-kartei': S.learn = null; if (S.talk?.phase === 'fertig') S.talk = null; return go('kartei');
+    case 'g-kopieren': kopiere(S.talk.text); return toast('Anweisung kopiert. Füg sie in ChatGPT ein.'); // der Link öffnet ChatGPT
+    case 'g-ergebnis': return oeffneEinfuegen('ergebnis');
+    case 'g-selbst': S.talk.phase = 'pruefen'; return renderAbfrage();
+    case 'g-zurueck': S.talk.phase = 'los'; return renderAbfrage();
+    case 'g-uebernehmen': return talkUebernehmen();
+    case 'g-ende': if (S.talk?.phase === 'fertig' || armed(a)) { S.talk = null; renderAbfrage(); } return;
+    case 'g-lernen': { const wrong = talkKarten().filter(c => S.talk.res[c.id] === false); S.talk = null; return startLearn(wrong, S.sel.dir); }
+    case 'l-teilen': return teileLektion(lid);
+    case 's-speichern': herunterladen(`vokabelkartei-${today()}.json`, sicherung([...S.lessons.values()], [...S.cards.values()])); return toast('Sicherung gespeichert');
+    case 's-laden': return $('#s-datei').click();
+    case 'einfuegen': return oeffneEinfuegen('lektion');
+    case 'liste-einfuegen': return oeffneEinfuegen('liste');
+    case 'ki-kopieren': { D.rows = D.rows.filter(clean); D.rows.forEach((r, i) => { r.nr = i + 1; }); kopiere(ergaenzenPrompt(D.rows, D.sprache)); toast('Kopiert. Füg es in ChatGPT ein.'); return; }
+    case 'ki-antwort': return oeffneEinfuegen('ki');
+    case 'ki-foto': kopiere(fotoPrompt(draft().sprache)); return toast('Kopiert. Füg es in ChatGPT ein und häng deine Fotos an.');
+    case 'einf-zu': return $('#einfuegen').close();
+    case 'einf-lesen': navigator.clipboard.readText().then(t => { $('#einf-text').value = t; return einfuegen(); }).catch(() => toast('Füg den Text von Hand ein: lange ins Feld tippen.')); return;
+    case 'installieren': S.install?.prompt(); S.install = null; return renderKartei();
+    case 'install-weg': store.set('install-weg', '1'); return renderKartei();
     case 'foto-waehlen': return $('#n-datei')?.click();
     case 'erkennen': return erkennen();
     case 'lesen-stop': if (D) { D.ctrl?.abort(); D.phase = 'fotos'; D.ctrl = null; renderNeu(); } return;
     case 'n-zeile': draft().rows.push(emptyRow()); renderNeu(); return focusLast('#neu');
     case 'n-speichern': return saveDraft();
-    case 'n-verwerfen': if (armed(a) && D) { D.ctrl?.abort(); D.fotos.forEach(x => URL.revokeObjectURL(x.url)); S.draft = null; renderNeu(); } return;
+    case 'n-verwerfen': if (armed(a) && D) { D.ctrl?.abort(); D.fotos.forEach(x => x.url && URL.revokeObjectURL(x.url)); S.draft = null; renderNeu(); } return;
   }
 });
 
@@ -919,13 +845,12 @@ document.addEventListener('input', e => {
     if (!t.closest('#editor')) { const b = $('[data-act="n-speichern"]'); if (b) { const n = S.draft.rows.map(clean).filter(Boolean).length; b.textContent = `${plural(n, 'Karte', 'Karten')} speichern`; b.disabled = !n || S.draft.phase === 'lesen'; } }
   } else if (t.id === 'e-name' && S.edit) S.edit.name = t.value;
   else if (t.id === 'n-name' && S.draft) S.draft.name = t.value;
-  else if (t.id === 'chat-in' && S.chat) S.chat.input = t.value;
 });
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'vorlesen') { S.vorlesen = t.checked; store.set('vorlesen', t.checked ? '1' : '0'); if (!t.checked) { try { S.tts?.stop(); } catch { /* egal */ } } return; }
-  if (t.id === 'n-datei') { addFotos(t.files); t.value = ''; return; }
+  if (t.id === 'n-datei') { addDateien([...t.files]); t.value = ''; return; }
+  if (t.id === 's-datei') { const x = t.files[0]; t.value = ''; x?.text().then(txt => { const d = sicherungLesen(txt); if (d) ladeSicherung(d); else toast('Das ist keine Sicherung der Vokabelkartei.'); }); return; }
   if (t.name === 'n-sprache') { const D = draft(); D.sprache = t.value; D.lid = 'neu'; return renderNeu(); }
   if (t.id === 'n-lek') { const D = draft(); D.lid = t.value; const l = S.lessons.get(t.value); if (l) D.sprache = l.sprache; return renderNeu(); }
   const form = t.closest('#lern-form, #abfrage-form');
@@ -943,8 +868,8 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const id = e.target.id;
   if (id === 'lern-form') startLearn(pool('lernen'), S.sel.dir);
-  else if (id === 'abfrage-form') startChat(pool('abfrage'));
-  else if (id === 'chat-form') sendClick();
+  else if (id === 'abfrage-form') startTalk(pool('abfrage'));
+  else if (id === 'einf-form') einfuegen();
 });
 
 document.addEventListener('keydown', e => {
@@ -968,47 +893,41 @@ document.addEventListener('drop', e => {
   if (!mitDatei(e) && e.target.closest?.('input, textarea')) return;
   e.preventDefault();
   $('#ablage')?.classList.remove('drueber');
-  if (S.view === 'neu' && e.dataTransfer?.files.length) addFotos(e.dataTransfer.files);
+  if (S.view === 'neu' && e.dataTransfer?.files.length) addDateien([...e.dataTransfer.files]);
 });
 document.addEventListener('paste', e => {
-  if (S.view !== 'neu') return;
-  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
-  if (files.length) { e.preventDefault(); addFotos(files); }
+  if (S.view !== 'neu' || e.target.closest?.('input, textarea')) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addDateien(files); }
 });
-window.addEventListener('hashchange', () => show(fromHash()));
+window.addEventListener('hashchange', () => { if (!pruefeLink()) show(fromHash()); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'kartei') renderKartei(true); });
 
 /* ---------- Start ---------- */
-function initCaps() {
-  let left = 3;
-  const done = () => { if (--left) return; S.capsReady = true; if (S.view === 'abfrage' && !S.chat) renderAbfrage(); if (S.view === 'neu' && S.draft?.phase !== 'lesen') renderNeu(); };
-  use('sample').then(s => {
-    S.sample = s;
-    if (s && typeof s.limits === 'function') Promise.resolve(s.limits()).then(l => { S.imgOk = !!l?.images; S.imgMax = Number(l?.images?.maxCount) || 0; }).catch(() => {});
-    if (S.view === 'abfrage') { if (S.chat) renderChatIfShown(); else renderAbfrage(); }
-    if (S.view === 'neu' && S.draft?.phase !== 'lesen') renderNeu();
-  }).finally(done);
-  use('dictation').then(d => { S.dict = d; if (d) setDictation(d); renderChatIfShown(); }).finally(done);
-  use('tts').then(t => { S.tts = t; if (S.view === 'abfrage') { if (S.chat) renderChatIfShown(); else renderAbfrage(); } }).finally(done);
+/* Was gerade läuft, wird festgehalten: Beim Wechsel zu ChatGPT wirft das Handy die App manchmal aus dem Speicher. */
+function merken() {
+  const D = S.draft;
+  store.set('stand', JSON.stringify({
+    sel: S.sel, learn: S.learn, edit: S.edit, talk: S.talk,
+    draft: D && { ...neuerEntwurf(D.sprache), lid: D.lid, name: D.name, rows: D.rows, info: D.info }
+  }));
 }
-function snapshot() {
-  return {
-    sel: S.sel, learn: S.learn, edit: S.edit,
-    draft: S.draft && { sprache: S.draft.sprache, lid: S.draft.lid, name: S.draft.name, rows: S.draft.rows, phase: 'fotos', fotos: [], msg: '', info: S.draft.info },
-    chat: S.chat && { ids: S.chat.ids, dirs: S.chat.dirs, res: S.chat.res, msgs: S.chat.msgs, done: S.chat.done, busy: false, err: '', live: '', input: S.chat.input }
-  };
+function erinnern() {
+  let d = {};
+  try { d = JSON.parse(store.get('stand') || '{}') || {}; } catch { /* egal */ }
+  if (d.sel) Object.assign(S.sel, d.sel);
+  if (d.learn?.v === 2) S.learn = d.learn;
+  if (d.talk?.v === 1) S.talk = d.talk;
+  if (d.edit) S.edit = d.edit;
+  if (d.draft) S.draft = d.draft;
 }
-function start(data) {
-  data = data || {};
-  if (data.sel) Object.assign(S.sel, data.sel);
-  if (data.learn?.v === 2) S.learn = data.learn;
-  if (data.edit) S.edit = data.edit;
-  if (data.draft) S.draft = data.draft;
-  if (data.chat) S.chat = data.chat;
-  try { window.claude?.hot?.snapshot?.(snapshot); } catch { /* egal */ }
-  show(fromHash());
-  initDb();
-  initCaps();
-}
-const hot = window.claude?.hot;
-if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
-}
+let merkT;
+for (const ev of ['click', 'input', 'change', 'submit']) document.addEventListener(ev, () => { clearTimeout(merkT); merkT = setTimeout(merken, 300); });
+window.addEventListener('pagehide', merken);
+document.addEventListener('visibilitychange', () => { if (document.hidden) merken(); });
+
+status();
+await initDb(); // erst die Karten, dann der gemerkte Stand: sonst gelten alle Karten der Lernrunde als gelöscht
+erinnern();
+if (!pruefeLink()) show(fromHash());
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

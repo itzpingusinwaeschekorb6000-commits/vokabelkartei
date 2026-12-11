@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vokabelkartei</title>
-<meta name="claude:search" content="Eine Vokabelkartei für Latein und Englisch: Vokabellisten werden per Foto hochgeladen und als Karteikarten erkannt. Gelernt wird mit einem Karteikasten mit fünf Fächern oder in einer Live-Abfrage, in der Claude die Wörter im Gespräch abfragt. Blaue Kopfleiste, gezeichneter Karteikasten und linierte Karteikarten in Gelb und Rosa.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Shantell+Sans:wght@400;600;700&display=swap">
+<meta name="description" content="Vokabeln fotografieren, mit einem Karteikasten lernen und dich im Gespräch abfragen lassen.">
+<meta name="theme-color" content="#2140c4">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="symbol/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="symbol/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<claude-header class="kopf">
+<header class="kopf">
   <a class="marke" href="#kartei">Vokabelkartei</a>
   <span class="status" id="status" aria-live="polite"></span>
-</claude-header>
+</header>
 
 <nav class="reiterleiste" aria-label="Bereiche">
   <a href="#kartei" data-v="kartei">Kartei</a>
@@ -70,6 +73,15 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js"></script>
+<dialog id="einfuegen" aria-labelledby="einf-titel">
+  <form class="stapel-form" id="einf-form">
+    <div><h2 id="einf-titel"></h2><p class="leise" id="einf-hilfe" style="margin-top:8px"></p></div>
+    <textarea id="einf-text" rows="7" aria-labelledby="einf-titel" spellcheck="false"></textarea>
+    <p class="meldung" id="einf-fehler" role="alert" hidden></p>
+    <div class="knopfreihe"><button class="btn" type="submit">Übernehmen</button><button class="btn leer" type="button" id="einf-lesen" data-act="einf-lesen">Aus Zwischenablage</button><button class="btn leer" type="button" data-act="einf-zu">Abbrechen</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>

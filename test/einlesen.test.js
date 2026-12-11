@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { balkenWeg, laengen, zeilenBilden, textZeilen, vokabeln } from '../app/vokabeln.js';
+import { balkenWeg, laengen, zeilenBilden, textZeilen, pdfZeilen, vokabeln } from '../app/vokabeln.js';
 
 /* baut eine Zeile wie die Texterkennung: normale Lücke 6 px, "|3|" im Text = breite Lücke */
 const zeile = (s, y = 0, h = 18) => {
@@ -133,4 +133,20 @@ test('dunkles Foto wird nicht angefasst', () => {
   const w = 100, h = 2, d = new Uint8ClampedArray(w * h * 4).fill(90), vorher = [...d];
   balkenWeg(d, w, h);
   assert.deepEqual([...d], vorher);
+});
+
+/* ein Textstück, wie es aus einer PDF kommt: y zählt von unten */
+const stueck = (str, x, y, width = str.length * 5) => ({ str, width, height: 10, transform: [10, 0, 0, 10, x, y] });
+
+test('PDF: Stücke einer Zeile gehören zusammen, oben kommt zuerst', () => {
+  const { rows } = lies(pdfZeilen([stueck('nihil', 50, 660), stueck('nichts', 200, 660), stueck('sed', 50, 700), stueck('aber, sondern', 200, 701)]));
+  assert.deepEqual(rows.map(r => [r.wort, r.bedeutung]), [['sed', 'aber, sondern'], ['nihil', 'nichts']]);
+});
+test('PDF: eine Zeile in einem einzigen Stück mit breiter Lücke', () => {
+  const { rows } = lies(pdfZeilen([stueck('dare, do, dedi, datum      geben', 50, 700), stueck('sed      aber', 50, 680), { str: '', width: 0, height: 0, transform: [10, 0, 0, 10, 0, 0] }, stueck(' ', 80, 650)]));
+  assert.deepEqual(rows.map(r => [r.wort, r.formen, r.bedeutung]), [['dare', 'do, dedi, datum', 'geben'], ['sed', '', 'aber']]);
+});
+test('PDF: zerhackte Wörter werden zusammengesetzt', () => {
+  const { rows } = lies(pdfZeilen([stueck('am', 50, 700, 10), stueck('ī', 60, 700, 4), stueck('cus', 64, 700, 15), stueck('der Freund', 200, 700), stueck('sed', 50, 680), stueck('aber', 200, 680)]));
+  assert.equal(rows[0].wort, 'amīcus');
 });

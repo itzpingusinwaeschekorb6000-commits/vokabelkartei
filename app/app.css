@@ -5,6 +5,20 @@
    TYPE Atkinson Hyperlegible for the app, Shantell Sans for anything written on a card
    LAYOUT laptop: box left, today's count right, lessons below; phone: title, box, count, lessons stacked */
 
+/* Schriften liegen in der App, damit sie auch ohne Internet da sind */
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:400;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:400;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-ext-400-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:700;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:700;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-ext-700-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:italic;font-weight:400;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-400-italic.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:italic;font-weight:400;font-display:swap;src:url(schrift/atkinson-hyperlegible-latin-ext-400-italic.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:400;font-display:swap;src:url(schrift/shantell-sans-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:400;font-display:swap;src:url(schrift/shantell-sans-latin-ext-400-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:600;font-display:swap;src:url(schrift/shantell-sans-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:600;font-display:swap;src:url(schrift/shantell-sans-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:700;font-display:swap;src:url(schrift/shantell-sans-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Shantell Sans";font-style:normal;font-weight:700;font-display:swap;src:url(schrift/shantell-sans-latin-ext-700-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
 :root{
   color-scheme:light dark;
   --bg:light-dark(#ffffff,#0d1220);
@@ -49,7 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .band.blau a:not(.btn){color:#fff}
 
 /* header and nav */
-.kopf{display:flex;align-items:center;gap:16px;min-height:56px;padding:6px max(5vw,16px);background:var(--band);color:#fff;--claude-color:#fff;--claude-background:transparent}
+.kopf{display:flex;align-items:center;gap:16px;min-height:56px;padding:6px max(5vw,16px);background:var(--band);color:#fff}
 .marke{font-weight:700;font-size:20px;color:#fff;text-decoration:none;letter-spacing:-.01em}
 .status{font-size:14px;opacity:.85;margin-right:auto}
 .reiterleiste{display:flex;gap:4px;padding:0 max(5vw,16px);background:var(--band);overflow-x:auto;scrollbar-width:none;border-bottom:1px solid color-mix(in srgb,#fff 18%,var(--band))}
@@ -167,27 +181,27 @@ kbd{font:inherit;font-weight:700;border:1px solid var(--linie);border-bottom-wid
 .wortliste li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 12px;border-radius:8px;background:var(--flaeche)}
 .wortliste b{font-family:"Shantell Sans",cursive}
 
-/* live quiz chat */
-.chat-kopf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
-.verlauf{height:clamp(340px,58svh,620px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:16px 16px 0 0;overscroll-behavior:contain}
-.msg{max-width:88%;padding:10px 14px;border-radius:14px;white-space:normal;overflow-wrap:anywhere}
-.msg.claude{align-self:flex-start;background:var(--bg);border:1px solid var(--linie);border-top-left-radius:4px}
-.msg.ich{align-self:flex-end;background:var(--band);color:#fff;border-top-right-radius:4px}
-.msg.claude b{font-family:"Shantell Sans",cursive;font-weight:700}
-.msg.warte{color:var(--mute);font-style:italic}
-.msg.fehler{align-self:stretch;max-width:none;background:transparent;border:2px dashed color-mix(in srgb,var(--rot) 50%,transparent);color:var(--ink)}
-.eingabe{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:10px;border:1px solid var(--linie);border-top:0;border-radius:0 0 16px 16px;background:var(--bg)}
-.eingabe input{border-radius:999px}
-.mic{width:44px;height:44px;border-radius:50%;border:2px solid var(--linie);background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--blau)}
-.mic[aria-pressed=true]{background:var(--rot);border-color:var(--rot);color:#fff;animation:puls 1.2s infinite}
-.mic svg{width:20px;height:20px}
-@keyframes puls{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--rot) 25%,transparent)}}
-.punkte{display:flex;flex-wrap:wrap;gap:5px}
-.punkte i{width:12px;height:12px;border-radius:3px;background:var(--flaeche);border:1px solid var(--linie)}
-.punkte i.r{background:var(--band);border-color:var(--band)}
-.punkte i.f{background:var(--rot);border-color:var(--rot)}
-.schalter{display:inline-flex;align-items:center;gap:8px;font-size:15px;cursor:pointer;min-height:44px}
-.schalter input{width:18px;height:18px;accent-color:var(--band)}
+/* live quiz: steps and checklist */
+.schritte{display:grid;gap:0;margin:22px 0;padding:0;list-style:none;counter-reset:s}
+.schritte li{counter-increment:s;position:relative;display:grid;gap:8px;justify-items:start;padding:0 0 26px 56px}
+.schritte li::before{content:counter(s);position:absolute;left:0;top:-4px;width:38px;height:38px;border-radius:8px 8px 4px 4px;background:var(--la);color:var(--karteink);box-shadow:inset 0 5px 0 var(--rot);font:700 19px/44px "Shantell Sans",cursive;text-align:center}
+.schritte li:not(:last-child)::after{content:"";position:absolute;left:18px;top:42px;bottom:10px;width:2px;background:var(--linie)}
+.schritte li:last-child{padding-bottom:0}
+.abhaken li{justify-content:space-between;align-items:center;flex-wrap:nowrap}
+.abhaken .w{display:flex;flex-wrap:wrap;gap:0 12px}
+.rf{display:flex;gap:6px;flex:none}
+.rf button{min-height:44px;padding:6px 12px;border:2px solid var(--linie);border-radius:10px;background:var(--bg);cursor:pointer;font-size:15px;font-weight:700}
+.rf-r[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff}
+.rf-f[aria-pressed=true]{background:var(--rot);border-color:var(--rot);color:#fff}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+details[open]>summary{margin-bottom:10px}
+.extra{display:grid;gap:10px;margin-top:22px}
+details.extra{display:block;margin-top:0}
+details.extra .knopfreihe{margin-top:12px}
+.stapel-form .extra{margin-top:0}
+dialog{width:min(560px,calc(100vw - 32px));padding:clamp(18px,4vw,28px);border:1px solid var(--linie);border-radius:16px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(8,12,34,.6)}
+.unsichtbar{position:fixed;top:0;left:0;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;font-size:16px}
 
 /* add view */
 .neu-raster{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(20px,4vw,40px);align-items:start}
@@ -197,6 +211,7 @@ kbd{font:inherit;font-weight:700;border:1px solid var(--linie);border-bottom-wid
 .fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
 .foto{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--linie);background:var(--flaeche)}
 .foto img{display:block;width:100%;height:150px;object-fit:cover}
+.datei{display:grid;place-items:center;height:150px;padding:10px;text-align:center;font-size:14px;font-weight:700;overflow-wrap:anywhere}
 .foto .gelesen{position:absolute;left:6px;bottom:6px;padding:2px 9px;border-radius:999px;background:var(--band);color:#fff;font-size:13px;font-weight:700}
 .foto button{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(10,15,40,.75);color:#fff;font-size:20px;cursor:pointer}
 .fotos .foto-gross{grid-column:1/-1}
@@ -232,7 +247,7 @@ kbd{font:inherit;font-weight:700;border:1px solid var(--linie);border-bottom-wid
   .zahlen small{font-size:12px}
   .reiter{left:2px;min-width:24px;padding:0 5px;font-size:14px}
   .karte{aspect-ratio:1.15}
-  .msg{max-width:94%}
+  .abhaken li{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}

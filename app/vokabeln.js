@@ -4,6 +4,11 @@
    Ablauf: Wörter mit Position  → zeilenBilden() ┐
            reiner Text          → textZeilen()   ┴→ Zeilen mit Teilen [Lateinteil, Bedeutung, …] → vokabeln() */
 
+export const SPRACHEN = { la: 'Latein', en: 'Englisch' };
+export const FELDER = ['wort', 'formen', 'bedeutung', 'notiz'];
+/* eine Vokabel auf die vier Felder bringen; ohne Wort und Bedeutung: null */
+export const clean = r => { const o = {}; for (const k of FELDER) o[k] = String(r?.[k] ?? '').trim(); return (o.wort || o.bedeutung) ? o : null; };
+
 const KOMBI = /[̀-ͯ]/g;
 const basis = c => c === 'ı' ? 'i' : c.normalize('NFD').replace(KOMBI, '').toLowerCase();
 const langerVokal = c => /[āēīōūȳĀĒĪŌŪ]/.test(c);
@@ -96,6 +101,31 @@ export function zeilenBilden(zeilen, maori) {
       if (strich) bruch = true;
     }
     return { teile: teile.filter(t => t.length).map(t => ({ t: t.map(w => w.t).join(' '), l: t.map(w => w.l).filter(Boolean).join(' ') })) };
+  });
+}
+
+/* Textstücke einer PDF-Seite (pdf.js getTextContent) → Zeilen mit Wörtern wie bei der Texterkennung */
+export function pdfZeilen(items) {
+  const stuecke = items.filter(i => i.str?.trim())
+    .map(i => ({ str: i.str, x: i.transform[4], y: -i.transform[5], b: i.width, h: i.height || Math.abs(i.transform[3]) || 10 }))
+    .sort((a, b) => a.y - b.y);
+  const zeilen = [];
+  for (const s of stuecke) {
+    const z = zeilen[zeilen.length - 1];
+    if (z && s.y - z.y < 0.5 * Math.max(z.h, s.h)) { z.s.push(s); z.h = Math.max(z.h, s.h); } else zeilen.push({ y: s.y, h: s.h, s: [s] });
+  }
+  return zeilen.map(z => {
+    const w = [];
+    for (const s of z.s.sort((a, b) => a.x - b.x)) {
+      const c = s.b / s.str.length; // Breite eines Buchstabens, geschätzt
+      let neu = true;
+      for (const m of s.str.matchAll(/\S+/g)) {
+        const x0 = s.x + m.index * c, x1 = x0 + m[0].length * c, vor = w[w.length - 1];
+        if (neu && vor && x0 - vor.x1 < 0.12 * z.h) { vor.t += m[0]; vor.x1 = x1; } else w.push({ t: m[0], x0, x1 });
+        neu = false;
+      }
+    }
+    return { y0: z.y - z.h, y1: z.y, w };
   });
 }
 
