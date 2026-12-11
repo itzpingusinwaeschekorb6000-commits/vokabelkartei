@@ -12,7 +12,7 @@ Eine reine Web-App (PWA) ohne Server, ohne KI-Schlüssel und ohne Kosten. Freund
 | 2. Fotos, PDF, Word und Text einlesen ohne KI | fertig, getestet |
 | 3. Live-Gespräch über ChatGPT | gebaut; **mit echter Stimme noch nicht erprobt** |
 | 4. Lektion teilen, Sicherung, alte Karten holen | fertig, getestet |
-| 5. Veröffentlichen über GitHub Pages | siehe „Veröffentlichen“ |
+| 5. Veröffentlicht über GitHub Pages: https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ | live, getestet |
 
 Offen:
 
@@ -31,6 +31,7 @@ npm run test:kern  # nur die schnellen Tests
 node test/browser.js foto teilen   # nur einzelne Browser-Tests
 node test/browser.js bilder        # Bildschirmfotos nach test/shots/
 node test/browser.js echt          # die 6 echten Seiten; nur mit test/privat/ und den Fotos
+VK_URL=https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ node test/browser.js foto teilen   # gegen die veröffentlichte Seite (nicht: offline, bilder, echt)
 ```
 
 Zuletzt: 45 Kern-Tests und 78 Browser-Prüfungen, alle gut. Es muss nichts installiert werden, alle Bibliotheken liegen in `app/vendor/`. Die Browser-Tests legen im Temp-Ordner Profile `vk-test-*` an und räumen sie nicht weg.
