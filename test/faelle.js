@@ -205,7 +205,7 @@ export const faelle = {
 
   word: f(async ({ js }, ok) => {
     const r = await js(async () => {
-      const { zipSync, strToU8 } = await import('/vendor/fflate.js');
+      const { zipSync, strToU8 } = await import('./vendor/fflate.js');
       const p = t => '<w:p>' + t.split('\t').map(x => '<w:r><w:t xml:space="preserve">' + x + '</w:t></w:r>').join('<w:r><w:tab/></w:r>') + '</w:p>', z = (...c) => '<w:tr>' + c.map(x => '<w:tc>' + p(x) + '</w:tc>').join('') + '</w:tr>';
       const xml = '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + p('Lektion 12') + '<w:tbl>' + z('amicus, -i m.', 'der Freund') + z('sed', 'aber') + '</w:tbl>' + p('et\tund') + '</w:body></w:document>';
       await gehe('neu'); ablegen([new File([zipSync({ 'word/document.xml': strToU8(xml) })], 'liste.docx')]); await bis(() => $('.foto')); act('erkennen'); await bis(() => $('#neu .t-zeile'));

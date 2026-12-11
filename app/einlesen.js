@@ -25,7 +25,7 @@ export function oeffneLeser({ sprache, melde = () => {} }) {
         }
       });
       arbeiter.push(w);
-      if (geschlossen) w.terminate();
+      if (geschlossen) { w.terminate(); throw new Error('abgebrochen'); } // beendeter Arbeiter nimmt nichts mehr an
       await w.setParameters({ tessedit_pageseg_mode: '4' }); // eine Spalte, Zeilen bleiben ganz
       return w;
     }));

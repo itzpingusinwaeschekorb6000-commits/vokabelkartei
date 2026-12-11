@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
 });
 server.on('connection', s => { verbindungen.add(s); s.on('close', () => verbindungen.delete(s)); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const B = `http://127.0.0.1:${server.address().port}/`;
+const B = process.env.VK_URL || `http://127.0.0.1:${server.address().port}/`; // VK_URL: gegen die veröffentlichte Seite testen
 
 const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'vk-test-'));
 const chr = spawn('chromium', ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--remote-debugging-port=0', '--user-data-dir=' + profil, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -53,8 +53,8 @@ const HELFER = `
   window.ablegen = files => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); $('#ablage').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); };
 `;
 const SEED = `(async dup => {
-  const db = await (await import('/speicher.js')).openDb();
-  const d = await (await fetch('/beispiel.json')).json();
+  const db = await (await import('./speicher.js')).openDb();
+  const d = await (await fetch('./beispiel.json')).json();
   const ds = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   for (const l of d.lektionen) await db.doc('lektionen/' + l.id).set(l);
   for (const c of d.karten) {
