@@ -1,12 +1,5 @@
-/* Macht aus gelesenem Text (Foto, PDF, Word, Textdatei) eine Vokabelliste.
-   Nur Rechnen, keine Oberfläche, deshalb auch ohne Browser testbar.
-
-   Ablauf: Wörter mit Position  → zeilenBilden() ┐
-           reiner Text          → textZeilen()   ┴→ Zeilen mit Teilen [Lateinteil, Bedeutung, …] → vokabeln() */
-
 export const SPRACHEN = { la: 'Latein', en: 'Englisch' };
 export const FELDER = ['wort', 'formen', 'bedeutung', 'notiz'];
-/* eine Vokabel auf die vier Felder bringen; ohne Wort und Bedeutung: null */
 export const clean = r => { const o = {}; for (const k of FELDER) o[k] = String(r?.[k] ?? '').trim(); return (o.wort || o.bedeutung) ? o : null; };
 
 const KOMBI = /[̀-ͯ]/g;
@@ -15,13 +8,12 @@ const langerVokal = c => /[āēīōūȳĀĒĪŌŪ]/.test(c);
 const buchstabe = c => /\p{L}/u.test(c);
 const mitte = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
-/* ---------- Bild ---------- */
-/* Dunkle Balken und Linien (breiter als jeder Buchstabe) weiß machen, sonst schluckt die Erkennung Buchstaben daneben. */
+const DUNKEL = 170;
 export function balkenWeg(d, w, h) {
   const hell = i => (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
   const probe = [];
   for (let i = 0; i < d.length; i += 4 * Math.max(1, Math.floor(w * h / 5000))) probe.push(hell(i));
-  if (mitte(probe) < 170) return; // dunkles Foto: lieber nichts verändern
+  if (mitte(probe) < DUNKEL) return;
   const min = Math.max(24, Math.round(w * 0.022));
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w;) {
@@ -33,7 +25,6 @@ export function balkenWeg(d, w, h) {
   }
 }
 
-/* ---------- Längenzeichen ---------- */
 /* Zwei Lesungen derselben Zeile: a vom deutschen Modell (Buchstaben stimmen, ā wird zu ä oder &),
    b vom Maori-Modell (kennt ā ē ī ō ū, verwechselt aber Buchstaben). Ergebnis: für jedes Zeichen von a der richtige Text. */
 function abgleich(a, b) {
@@ -61,13 +52,12 @@ function abgleich(a, b) {
 }
 export const laengen = (a, b) => abgleich(a, b).aus.join('');
 
-/* ---------- Zeilen ---------- */
 const GRAMMATIK = /^\(?(Adv|Pr.p|Subj|Akk|Dat|Abl|Gen|indekl|Pron|Interj|Konj)\b/;
 const GESCHLECHT = /^[mfn]\.?$/;
 
 export function zeilenBilden(zeilen, maori) {
   const abstand = zeilen.flatMap(z => z.w.slice(1).map((w, i) => w.x0 - z.w[i].x1)).filter(x => x > 0);
-  const normal = Math.min(mitte(abstand) || 6, 0.4 * mitte(zeilen.map(z => z.y1 - z.y0))); // bei Listen mit lauter kurzen Einträgen sind die meisten Lücken breit
+  const normal = Math.min(mitte(abstand) || 6, 0.4 * mitte(zeilen.map(z => z.y1 - z.y0)));
   return zeilen.map(z => {
     const h = z.y1 - z.y0, woerter = z.w.map(w => ({ ...w, l: w.t }));
     if (maori) {
@@ -104,7 +94,6 @@ export function zeilenBilden(zeilen, maori) {
   });
 }
 
-/* Textstücke einer PDF-Seite (pdf.js getTextContent) → Zeilen mit Wörtern wie bei der Texterkennung */
 export function pdfZeilen(items) {
   const stuecke = items.filter(i => i.str?.trim())
     .map(i => ({ str: i.str, x: i.transform[4], y: -i.transform[5], b: i.width, h: i.height || Math.abs(i.transform[3]) || 10 }))
@@ -117,10 +106,10 @@ export function pdfZeilen(items) {
   return zeilen.map(z => {
     const w = [];
     for (const s of z.s.sort((a, b) => a.x - b.x)) {
-      const c = s.b / s.str.length; // Breite eines Buchstabens, geschätzt
+      const buchstabenBreite = s.b / s.str.length;
       let neu = true;
       for (const m of s.str.matchAll(/\S+/g)) {
-        const x0 = s.x + m.index * c, x1 = x0 + m[0].length * c, vor = w[w.length - 1];
+        const x0 = s.x + m.index * buchstabenBreite, x1 = x0 + m[0].length * buchstabenBreite, vor = w[w.length - 1];
         if (neu && vor && x0 - vor.x1 < 0.12 * z.h) { vor.t += m[0]; vor.x1 = x1; } else w.push({ t: m[0], x0, x1 });
         neu = false;
       }
@@ -141,7 +130,6 @@ export function textZeilen(text) {
   });
 }
 
-/* ---------- Vokabeln ---------- */
 const DEUTSCH = { á: 'ä', à: 'ä', ó: 'ö', ò: 'ö', ú: 'ü', ù: 'ü' };
 const putz = s => s.replace(/\s+/g, ' ').replace(/\s+([,;])/g, '$1').replace(/^[|—–=]\s*/, '').trim();
 const deutsch = s => putz(s).replace(/[áàóòúù]/g, c => DEUTSCH[c]);

@@ -1,11 +1,10 @@
-/* Lektion als Link verschicken und alles als Datei sichern. Daten von außen werden hier geprüft. */
 import { clean, FELDER, SPRACHEN } from './vokabeln.js';
+import { FAECHER, heute } from './kasten.js';
 
-const GRENZE = 2_000_000; // so viele Bytes darf eine ausgepackte Lektion höchstens haben
+const MAX_BYTES_AUSGEPACKT = 2_000_000;
 const b64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const ausB64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
-/* Code für den Link: nur Name, Sprache und Wörter, kein Lernstand. */
 export async function packen(lektion, karten) {
   const json = JSON.stringify({ v: 1, n: lektion.name, s: lektion.sprache, k: karten.map(c => FELDER.map(f => c[f] || '')) });
   const strom = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
@@ -17,7 +16,7 @@ export async function auspacken(code) {
   for (let n = 0; ;) {
     const { done, value } = await leser.read();
     if (done) break;
-    if ((n += value.length) > GRENZE) { await leser.cancel(); throw new Error('zu groß'); }
+    if ((n += value.length) > MAX_BYTES_AUSGEPACKT) { await leser.cancel(); throw new Error('zu groß'); }
     teile.push(value);
   }
   const d = JSON.parse(await new Blob(teile).text());
@@ -30,7 +29,6 @@ export const codeAus = text => /#teilen=([\w-]+)/.exec(String(text || ''))?.[1] 
 export const sicherung = (lektionen, karten) => JSON.stringify({ app: 'vokabelkartei', v: 1, lektionen, karten }, null, 1);
 
 const zahl = (x, min = 0, max = 1e15) => Math.min(max, Math.max(min, Number.isFinite(x) ? x : min));
-const heute = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export function sicherungLesen(text) {
   let d;
   try { d = JSON.parse(text); } catch { return null; }
@@ -41,10 +39,9 @@ export function sicherungLesen(text) {
   const sprache = new Map(lektionen.map(l => [l.id, l.sprache]));
   const karten = d.karten.filter(c => id(c?.id) && sprache.has(c.lektion) && clean(c)).map(c => ({
     id: c.id, lektion: c.lektion, sprache: sprache.get(c.lektion), pos: zahl(c.pos), ...clean(c),
-    fach: Math.round(zahl(c.fach, 1, 5)), faellig: /^\d{4}-\d\d-\d\d$/.test(c.faellig) ? c.faellig : heute(),
+    fach: Math.round(zahl(c.fach, 1, FAECHER.length)), faellig: /^\d{4}-\d\d-\d\d$/.test(c.faellig) ? c.faellig : heute(),
     richtig: zahl(c.richtig), falsch: zahl(c.falsch), zuletzt: Number.isFinite(c.zuletzt) ? c.zuletzt : null, erstellt: zahl(c.erstellt)
   }));
   return { lektionen, karten };
 }
-/* Was aus einer Sicherung übernommen wird: alles Fehlende und alles, was dort zuletzt später gelernt wurde. */
-export const abgleich = (da, neu) => neu.filter(x => { const a = da.get(x.id); return !a || (x.zuletzt || 0) > (a.zuletzt || 0); });
+export const zuUebernehmen = (da, neu) => neu.filter(x => { const a = da.get(x.id); return !a || (x.zuletzt || 0) > (a.zuletzt || 0); });

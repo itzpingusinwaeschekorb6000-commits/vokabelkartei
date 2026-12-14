@@ -1,5 +1,3 @@
-// Browser-Tests: startet die App in einem unsichtbaren Chromium und bedient sie wie ein Mensch.
-// Aufruf: node test/browser.js [Name …]      Bilder: node test/browser.js --bilder
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';

@@ -1,4 +1,3 @@
-/* Texte zum Kopieren für ChatGPT und das Lesen der Antworten. Die App ruft selbst keine KI auf. */
 import { clean, FELDER } from './vokabeln.js';
 
 const FORMEN = {
@@ -7,7 +6,6 @@ const FORMEN = {
 };
 const FORMAT = 'Antworte nur mit JSON in einem Code-Block, ohne Text davor oder danach: ein Array von Objekten mit den Schlüsseln';
 
-/* Fotos schickt man selbst an ChatGPT; das hier ist der Text dazu. */
 export function fotoPrompt(sp) {
   const la = sp === 'la';
   return `Auf den Fotos ist eine ${la ? 'lateinische' : 'englische'} Vokabelliste aus einem Schulbuch oder Heft, mit deutschen Bedeutungen. Lies ALLE Vokabeln ab, in der Reihenfolge der Liste, bei mehreren Fotos nacheinander.
@@ -36,20 +34,17 @@ ${FORMAT} "nr", "wort", "formen", "bedeutung" und "notiz". Jede Zeile kommt gena
 ${rows.map((r, i) => `nr: ${r.nr || i + 1} | wort: ${r.wort} | formen: ${r.formen || '(fehlt)'} | bedeutung: ${r.bedeutung || '(fehlt)'} | notiz: ${r.notiz || ''}`).join('\n')}`;
 }
 
-/* Sucht im Text nach einem JSON-Array mit Objekten. Eine abgeschnittene Liste wird bis zum letzten ganzen Eintrag gelesen. */
 function jsonListe(text) {
   const t = String(text || '').replace(/```(?:json)?/gi, '');
   const a = t.search(/\[\s*\{/);
   if (a < 0) return [];
   for (const versuch of [t.slice(a, t.lastIndexOf(']') + 1), t.slice(a, t.lastIndexOf('}') + 1) + ']']) {
-    try { const l = JSON.parse(versuch); if (Array.isArray(l)) return l.filter(o => o && typeof o === 'object'); } catch { /* nächster Versuch */ }
+    try { const l = JSON.parse(versuch); if (Array.isArray(l)) return l.filter(o => o && typeof o === 'object'); } catch {}
   }
   return [];
 }
 export const zeilenLesen = text => jsonListe(text).map(clean).filter(Boolean);
 
-/* Antwort auf ergaenzenPrompt in die Zeilen übernehmen. Leere Felder der Antwort löschen nichts. Passt die Antwort nicht: null.
-   Haben die Zeilen eine feste Nummer (nr), zählt die, sonst die Reihenfolge. */
 export function ergaenzen(rows, text) {
   const l = jsonListe(text), fest = rows.some(r => r.nr), mitNr = l.length && l.every(o => +o.nr >= 1);
   if (!l.length || (!mitNr && l.length !== rows.length)) return null;

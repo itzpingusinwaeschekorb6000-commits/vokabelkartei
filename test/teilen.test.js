@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { packen, auspacken, codeAus, sicherung, sicherungLesen, abgleich } from '../app/teilen.js';
+import { packen, auspacken, codeAus, sicherung, sicherungLesen, zuUebernehmen } from '../app/teilen.js';
 
 const k = (o = {}) => ({ id: 'k1', lektion: 'l1', sprache: 'la', pos: 0, wort: 'mōlēs', formen: '-is f.', bedeutung: 'die Masse', notiz: '', fach: 3, faellig: '2026-12-20', richtig: 4, falsch: 1, zuletzt: 5, erstellt: 1, ...o });
 const l = (o = {}) => ({ id: 'l1', name: 'Lektion 12', sprache: 'la', erstellt: 1, ...o });
@@ -56,6 +56,6 @@ test('Sicherung: Fremdes und Kaputtes wird abgelehnt oder bereinigt', () => {
 
 test('Sicherung laden: neuerer Lernstand gewinnt, nichts wird gelöscht', () => {
   const da = new Map([['a', { id: 'a', zuletzt: 10 }], ['b', { id: 'b', zuletzt: null }], ['c', { id: 'c', zuletzt: 5 }]]);
-  const neu = abgleich(da, [{ id: 'a', zuletzt: 5 }, { id: 'b', zuletzt: 3 }, { id: 'd', zuletzt: null }]);
+  const neu = zuUebernehmen(da, [{ id: 'a', zuletzt: 5 }, { id: 'b', zuletzt: 3 }, { id: 'd', zuletzt: null }]);
   assert.deepEqual(neu.map(x => x.id), ['b', 'd']);
 });

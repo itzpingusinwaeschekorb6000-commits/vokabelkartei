@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balkenWeg, laengen, zeilenBilden, textZeilen, pdfZeilen, vokabeln } from '../app/vokabeln.js';
 
-/* baut eine Zeile wie die Texterkennung: normale Lücke 6 px, "|3|" im Text = breite Lücke */
 const zeile = (s, y = 0, h = 18) => {
   let x = 160;
   const w = [];

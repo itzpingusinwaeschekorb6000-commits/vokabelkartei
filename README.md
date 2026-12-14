@@ -1,32 +1,33 @@
 # Vokabelkartei
 
-Karteikasten-App für **Latein- und Englisch-Vokabeln**. Man gibt ihr Fotos oder Dokumente mit Vokabeln, sie liest sie auf dem Gerät ab, und man lernt mit einem Karteikasten mit 5 Fächern. Zum Abfragen im Gespräch gibt die App die Wörter an ChatGPT weiter, dort läuft die Abfrage per Sprache mit dem eigenen Gratis-Konto.
+Karteikasten-App für Latein- und Englisch-Vokabeln. Man gibt ihr Fotos oder Dokumente mit Vokabeln, sie liest sie auf dem Gerät ab, und man lernt mit einem Karteikasten mit 5 Fächern. Zum Abfragen im Gespräch gibt die App die Wörter an ChatGPT weiter, dort läuft die Abfrage per Sprache mit dem eigenen Gratis-Konto.
 
 Eine reine Web-App (PWA) ohne Server, ohne KI-Schlüssel und ohne Kosten. Freunde bekommen nur einen Link. Karten liegen nur auf dem eigenen Gerät.
 
-## Stand (11.12.2026)
+## Stand am 14.12.2026
 
 | Schritt | Stand |
 |---|---|
 | 1. Eigenständige App, offline, installierbar | fertig, getestet |
 | 2. Fotos, PDF, Word und Text einlesen ohne KI | fertig, getestet |
-| 3. Live-Gespräch über ChatGPT | gebaut; **mit echter Stimme noch nicht erprobt** |
+| 3. Live-Gespräch über ChatGPT | fertig, vom Nutzer mit echter Stimme getestet |
 | 4. Lektion teilen, Sicherung, alte Karten holen | fertig, getestet |
-| 5. Veröffentlicht über GitHub Pages: https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ | live, getestet |
+| 5. Veröffentlicht über GitHub Pages, https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ | live, auf einem Android-Handy installiert und getestet |
 
-Offen (Stand 11.12.2026 abends):
+Am 14.12.2026 hat der Nutzer zwei Dinge bestätigt. Die Abfrage mit der ChatGPT-Stimme klappt, und die App lässt sich am Android-Handy über Chrome installieren und benutzen.
 
-- **Sprach-Test durch den Nutzer:** Klappt die Abfrage in ChatGPT Voice? Wenn nicht, Schritt 3 neu besprechen.
-- **Test am Android-Handy durch den Nutzer:** Link in Chrome öffnen, „App installieren“, Sicherung aus `umzug/` laden, Foto einlesen, Gespräch, Ergebnis einfügen, Lektion an einen Freund schicken. Auf einem echten Handy ist noch nichts getestet, nur in Chromium (auch in Handy-Größe).
-- **Offline-Start** ist nur lokal getestet, nicht auf der Live-Seite (der Test kann GitHub nicht abschalten). Am Handy prüfen: Flugmodus, App öffnen.
+Offen:
+
+- Offline-Start ist nur lokal getestet, nicht auf der Live-Seite, weil der Test GitHub nicht abschalten kann. Am Handy prüfen: Flugmodus an, App öffnen.
+- Wünsche zum Aussehen hat der Nutzer noch nicht genannt.
 
 ### Nächste Sitzung: hier anfangen
 
-1. Den Nutzer fragen, wie Sprach-Test und Handy-Test gelaufen sind, und Fehler daraus beheben.
-2. Vor jeder Änderung `npm test`; nach dem Push die Live-Seite mit `VK_URL=… node test/browser.js …` prüfen.
+1. Den Nutzer nach Wünschen zum Aussehen fragen, oder nach dem nächsten Punkt aus der Liste unten.
+2. Vor jeder Änderung `npm test` laufen lassen. Eine neue Funktion mit dem Skill `verify-vokabelkartei` aus Sicht des Nutzers prüfen. Nach dem Push die Live-Seite mit `VK_URL=… node test/browser.js …` prüfen.
 3. **Ein Push auf `main` veröffentlicht sofort für alle Freunde.** Nur pushen, wenn der Nutzer Ja gesagt hat und alle Tests grün sind.
 
-Nicht dabei, später möglich: Abgleich zwischen Handy und Laptop, Sprachabfrage ganz ohne KI-Konto, Statistik über mehrere Tage, eigene Stil-Wünsche.
+Später möglich: Abgleich zwischen Handy und Laptop, Sprachabfrage ganz ohne KI-Konto, Statistik über mehrere Tage, eigene Stil-Wünsche.
 
 ## Starten und testen
 
@@ -46,12 +47,14 @@ Zuletzt: 45 Kern-Tests und 78 Browser-Prüfungen, alle gut. Es muss nichts insta
 
 ## Aufbau
 
-Alles, was veröffentlicht wird, liegt in `app/`. Einfaches JavaScript, kein Build.
+Alles, was veröffentlicht wird, liegt in `app/`. Einfaches JavaScript, kein Build. Die Begriffe stehen in `GLOSSARY.md`.
 
 | Datei | Aufgabe |
 |---|---|
-| `index.html`, `app.css`, `app.js` | Oberfläche. Ansichten über die Adresse: `#kartei`, `#lernen`, `#abfrage`, `#neu` |
-| `speicher.js` | Speichert im Browser (IndexedDB), gleiche Aufrufe wie früher die Artifact-Datenbank |
+| `index.html`, `app.css`, `app.js` | Oberfläche und Zustand. Ansichten über die Adresse: `#kartei`, `#lernen`, `#abfrage`, `#neu` |
+| `kasten.js` | Regeln des Karteikastens: Fächer, fällig, nächster Stand, Zwillinge erkennen und zusammenführen. Ohne Oberfläche, in Node getestet |
+| `lernrunde.js` | Eine Lernrunde: Stapel, Bewerten, Zurücknehmen, Ergebnis. Gibt Änderungen am Kasten zurück, statt selbst zu speichern |
+| `speicher.js` | Speichert Lektionen und Karten im Browser (IndexedDB): `alle`, `schreibe`, `loesche` |
 | `einlesen.js` | Liest Bilder (Tesseract), PDF (pdf.js), Word (fflate), Text |
 | `vokabeln.js` | Macht aus erkanntem Text Zeilen mit Wort, Formen, Bedeutung, Notiz |
 | `gespraech.js` | Anweisung für das Gespräch in ChatGPT, Lesen der Ergebniszeile `1=r 2=f` |
@@ -81,13 +84,13 @@ Doppelt heißt: gleiche Lektion, gleiches Wort und gleiche Bedeutung (Längenzei
 
 ## Alte App und Umzug
 
-Die erste Fassung war ein privates Claude-Artifact (git-Tag `artifact-v1`). Sie bleibt unverändert, **Claude löscht dort nichts**.
+Die erste Fassung war ein privates Claude-Artifact, im git-Tag `artifact-v1`. Sie bleibt unverändert. **Claude löscht dort nichts.**
 
-Die Karten von dort liegen seit dem 11.12.2026 als Sicherung in `umzug/vokabelkartei-sicherung.json` (nur lokal, nicht in git, nie veröffentlichen), mit Lernstand. In der neuen App: Kartei → „Sicherung laden“. Wird in der alten App weitergelernt, ist die Datei veraltet.
+Die Karten von dort liegen seit dem 11.12.2026 mit Lernstand als Sicherung in `umzug/vokabelkartei-sicherung.json`. Die Datei liegt nur lokal, nicht in git, und wird **nie veröffentlicht**. In der neuen App lädt man sie in der Kartei mit „Sicherung laden“. Wird in der alten App weitergelernt, ist die Datei veraltet.
 
 ## Veröffentlichen
 
-Über **GitHub Pages**: Jeder Push auf `main` veröffentlicht den Ordner `app/` (Workflow `.github/workflows/pages.yml`). Nie `umzug/` oder `test/privat/` hochladen, beide stehen in `.gitignore`. Alle Pfade in der App sind relativ, sie läuft deshalb auch im Unterordner `…github.io/vokabelkartei/`. Danach prüfen: Seite öffnet, Foto einlesen geht (die `.gz`-Dateien müssen richtig ankommen), Offline-Start geht.
+Die App liegt auf GitHub Pages. Jeder Push auf `main` veröffentlicht den Ordner `app/` (Workflow `.github/workflows/pages.yml`). Nie `umzug/` oder `test/privat/` hochladen, beide stehen in `.gitignore`. Alle Pfade in der App sind relativ, sie läuft deshalb auch im Unterordner `…github.io/vokabelkartei/`. Danach prüfen: Seite öffnet, Foto einlesen geht (die `.gz`-Dateien müssen richtig ankommen), Offline-Start geht.
 
 ## Entscheidungen
 

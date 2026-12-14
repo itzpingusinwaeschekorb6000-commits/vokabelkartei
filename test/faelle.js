@@ -1,4 +1,3 @@
-// Die einzelnen Browser-Tests. js(fn, …) läuft in der Seite, ok(Text, Bedingung, Info) hält das Ergebnis fest.
 import fs from 'node:fs';
 
 const f= (lauf, opt) => ({ lauf, opt });
@@ -271,7 +270,6 @@ export const faelle = {
     }
   }, { nurWennGenannt: true }),
 
-  // Misst das Einlesen an echten Seiten: node test/browser.js echt   (Bilder und Lösung liegen nur lokal)
   echt: f(async ({ js }, ok) => {
     const ordner = process.env.HOME + '/Work/school/Latein/Voc/', loesung = new URL('./privat/gold.txt', import.meta.url);
     if (!fs.existsSync(ordner) || !fs.existsSync(loesung)) return ok('echte Seiten fehlen hier, übersprungen', true);

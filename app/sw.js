@@ -1,8 +1,5 @@
-/* Macht die App ohne Internet nutzbar.
-   Eigene Dateien: erst das Netz fragen (damit Neues gleich ankommt), sonst die gespeicherte Fassung.
-   Schriften und Texterkennung ändern sich nie: erst die gespeicherte Fassung. Bei neuer Version von vendor/ FEST hochzählen. */
 const HUELLE = 'huelle-1', FEST = 'fest-1';
-const DATEIEN = ['./', 'app.css', 'app.js', 'speicher.js', 'vokabeln.js', 'gespraech.js', 'ki.js', 'teilen.js', 'einlesen.js', 'beispiel.json', 'manifest.webmanifest', 'symbol/icon.svg',
+const DATEIEN = ['./', 'app.css', 'app.js', 'speicher.js', 'vokabeln.js', 'gespraech.js', 'ki.js', 'teilen.js', 'einlesen.js', 'kasten.js', 'lernrunde.js', 'beispiel.json', 'manifest.webmanifest', 'symbol/icon.svg',
   ...['atkinson-hyperlegible-latin-400-normal', 'atkinson-hyperlegible-latin-700-normal', 'atkinson-hyperlegible-latin-ext-400-normal', 'atkinson-hyperlegible-latin-ext-700-normal', 'shantell-sans-latin-600-normal', 'shantell-sans-latin-700-normal', 'shantell-sans-latin-ext-600-normal', 'shantell-sans-latin-ext-700-normal'].map(f => `schrift/${f}.woff2`)];
 
 self.addEventListener('install', e => {

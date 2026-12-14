@@ -2,23 +2,18 @@ import { ARTEN, openDb } from './speicher.js';
 import { clean, FELDER, SPRACHEN, textZeilen, vokabeln } from './vokabeln.js';
 import { gespraechPrompt, ergebnisLesen } from './gespraech.js';
 import { fotoPrompt, ergaenzenPrompt, zeilenLesen, ergaenzen } from './ki.js';
-import { packen, auspacken, codeAus, sicherung, sicherungLesen, abgleich } from './teilen.js';
+import { packen, auspacken, codeAus, sicherung, sicherungLesen, zuUebernehmen } from './teilen.js';
+import { FAECHER, auswahl, doppelGruppen, einmalig, frisch, heute, inTagen, istFaellig, mischen, naechsterStand, ohneDoppelte, schluessel, zusammenfuehren } from './kasten.js';
+import * as runde from './lernrunde.js';
 
-/* ---------- Hilfen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pad = n => String(n).padStart(2, '0');
-const dstr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => dstr(new Date());
-const plusDays = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dstr(d); };
-const isDue = c => !c.faellig || c.faellig <= today();
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const natural = (a, b) => String(a).localeCompare(String(b), 'de', { numeric: true, sensitivity: 'base' });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const store = {
   get(k) { try { return localStorage.getItem('vk-' + k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem('vk-' + k, v); } catch { /* egal */ } }
+  set(k, v) { try { localStorage.setItem('vk-' + k, v); } catch {} }
 };
 const PH = {
   la: { wort: 'Wort, z. B. amicus', formen: 'Formen, z. B. -i m.', bedeutung: 'Bedeutung, z. B. der Freund', notiz: 'Notiz (freiwillig)' },
@@ -27,17 +22,8 @@ const PH = {
 const FLABEL = { wort: 'Wort', formen: 'Formen', bedeutung: 'Bedeutung', notiz: 'Notiz' };
 const KAMERA = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M6 15h9l3-5h12l3 5h9v24H6z"/><circle cx="24" cy="26" r="8"/></svg>';
 
-/* Karteikasten: gewusst = ein Fach weiter. Nicht gewusst = zurück in Fach 1 und heute weiter fällig.
-   Fach n kommt alle 2^(n-1) Tage dran: 1, 2, 4, 8, 16. */
-const nextState = (c, ok) => {
-  const fach = ok ? Math.min(5, (c.fach || 1) + 1) : 1;
-  return { fach, faellig: ok ? plusDays(2 ** (fach - 1)) : today(), richtig: (c.richtig || 0) + (ok ? 1 : 0), falsch: (c.falsch || 0) + (ok ? 0 : 1), zuletzt: Date.now() };
-};
-const frisch = () => ({ fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null });
 const richtungen = (ids, dir) => Object.fromEntries(ids.map(id => [id, dir === 'mix' ? (Math.random() < 0.5 ? 'fd' : 'df') : dir]));
-const stand = c => ({ fach: c.fach || 1, faellig: c.faellig || today(), richtig: c.richtig || 0, falsch: c.falsch || 0, zuletzt: c.zuletzt ?? null });
 
-/* ---------- Zustand ---------- */
 const S = {
   mode: 'laden', db: null, lessons: new Map(), cards: new Map(),
   filter: store.get('filter') || 'alle', view: 'kartei',
@@ -46,7 +32,6 @@ const S = {
   pending: 0, install: null
 };
 
-/* ---------- Speichern ---------- */
 const mapOf = n => n === 'lektionen' ? S.lessons : S.cards;
 let gescheitert = false;
 async function speichere(arbeit) {
@@ -76,42 +61,26 @@ async function initDb() {
   try { S.db = await openDb(); await laden(); S.mode = 'db'; } catch (e) { console.error(e); S.db = null; S.mode = 'lokal'; }
 }
 
-/* ---------- Daten abfragen ---------- */
 const lessonsOf = sp => [...S.lessons.values()].filter(l => sp === 'alle' || l.sprache === sp).sort((a, b) => natural(a.name || '', b.name || ''));
 const cardsOf = lid => [...S.cards.values()].filter(c => c.lektion === lid).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
 const cardsSp = sp => [...S.cards.values()].filter(c => (sp === 'alle' || c.sprache === sp) && S.lessons.has(c.lektion));
 const emptyRow = () => ({ wort: '', formen: '', bedeutung: '', notiz: '' });
 const newCard = (l, vals, pos) => ({ id: newId('k'), lektion: l.id, sprache: l.sprache, ...vals, pos, ...frisch(), erstellt: Date.now() });
 
-/* Doppelte: gleiches Wort mit gleicher Bedeutung in derselben Lektion (Längenzeichen und Großschreibung egal) */
-const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*hier:\s*/, '').replace(/[^a-zß0-9]+/g, ' ').trim() || String(t || '').trim();
-const gleich = c => norm(c.wort) + '|' + norm(c.bedeutung);
-const zwillinge = c => { const k = gleich(c); return cardsOf(c.lektion).filter(x => gleich(x) === k); };
-function einmalig(cards) {
-  const m = new Map();
-  for (const c of cards) { const k = c.lektion + '|' + gleich(c), a = m.get(k); if (!a || (c.zuletzt || 0) > (a.zuletzt || 0)) m.set(k, c); }
-  return [...m.values()];
-}
-const ohneDoppelte = (rows, schonDa) => { const da = new Set(schonDa.map(gleich)); return rows.filter(x => { const k = gleich(x); if (da.has(k)) return false; da.add(k); return true; }); };
+const zwillinge = c => { const k = schluessel(c); return cardsOf(c.lektion).filter(x => schluessel(x) === k); };
 function entferneDoppelte(lid) {
-  const g = new Map();
-  for (const c of cardsOf(lid)) { const k = gleich(c); g.set(k, [...(g.get(k) || []), c]); }
   let n = 0;
-  for (const a of g.values()) {
-    if (a.length < 2) continue;
-    const bleibt = a.reduce((x, y) => (y.zuletzt || 0) > (x.zuletzt || 0) ? y : x), f = {}; // zuletzt gelernte Karte behalten
-    for (const k of ['formen', 'notiz']) { const best = a.reduce((x, c) => (c[k] || '').length > x.length ? c[k] : x, bleibt[k] || ''); if (best !== (bleibt[k] || '')) f[k] = best; }
-    const pos = Math.min(...a.map(c => c.pos ?? 0));
-    if (pos !== bleibt.pos) f.pos = pos;
-    if (Object.keys(f).length) patch('karten', bleibt.id, f);
-    for (const c of a) if (c.id !== bleibt.id) { drop('karten', c.id); n++; }
+  for (const gruppe of doppelGruppen(cardsOf(lid))) {
+    const { bleibt, aenderung, weg } = zusammenfuehren(gruppe);
+    if (Object.keys(aenderung).length) patch('karten', bleibt.id, aenderung);
+    weg.forEach(id => drop('karten', id));
+    n += weg.length;
   }
   if (S.edit?.lid === lid) S.edit = null;
   renderKartei();
   toast(`${plural(n, 'doppelte Karte', 'doppelte Karten')} entfernt`);
 }
 
-/* ---------- Oberfläche allgemein ---------- */
 function status() {
   const el = $('#status');
   if (el) el.textContent = S.pending ? (S.pending > 5 ? `Speichert … noch ${S.pending}` : 'Speichert …') : S.mode === 'laden' ? 'Lädt …' : '';
@@ -146,7 +115,6 @@ function render() {
   status(); hinweis();
   ({ kartei: renderKartei, lernen: renderLernen, abfrage: renderAbfrage, neu: renderNeu })[S.view]();
 }
-/* Neue Daten: nur neu zeichnen, wo dabei nichts verloren geht */
 function refresh() {
   status(); hinweis();
   if (S.view === 'kartei') renderKartei(true);
@@ -155,24 +123,23 @@ function refresh() {
   else if (S.view === 'neu' && !S.draft?.rows.length && S.draft?.phase !== 'lesen') renderNeu();
 }
 
-/* ---------- Kartei ---------- */
 function renderKartei(editorBehalten) {
   const f = S.filter;
   $('#filter').innerHTML = [['alle', 'Alle'], ['la', 'Latein'], ['en', 'Englisch']]
     .map(([k, t]) => `<button class="chip" data-filter="${k}" aria-pressed="${f === k}">${t}</button>`).join('');
   const cards = cardsSp(f);
-  const per = [1, 2, 3, 4, 5].map(n => cards.filter(c => (c.fach || 1) === n));
+  const per = FAECHER.map(n => cards.filter(c => (c.fach || 1) === n));
   const max = Math.max(1, ...per.map(a => a.length));
   const cls = f === 'alle' ? 'mix' : f;
   $('#kasten').innerHTML = `
     <div class="kasten" role="img" aria-label="${esc(per.map((a, i) => `Fach ${i + 1}: ${a.length} Karten`).join(', '))}">
       <div class="innen">${per.map((a, i) => `<div class="fach"><div class="trenner"><span class="reiter">${i + 1}</span></div>${a.length ? `<div class="stapel ${cls}" style="height:${Math.round(42 + 44 * a.length / max)}%"></div>` : ''}</div>`).join('')}</div>
       <div class="wand"><span class="schild">${f === 'alle' ? 'Latein und Englisch' : SPRACHEN[f]}</span>
-        <div class="zahlen">${per.map(a => `<div><b>${a.length}</b><small>${a.filter(isDue).length} fällig</small></div>`).join('')}</div>
+        <div class="zahlen">${per.map(a => `<div><b>${a.length}</b><small>${a.filter(istFaellig).length} fällig</small></div>`).join('')}</div>
       </div>
     </div>`;
 
-  const due = einmalig(cards.filter(isDue)).length;
+  const due = einmalig(cards.filter(istFaellig)).length;
   $('#heute').innerHTML = S.mode === 'laden' ? '<p>Kartei wird geladen …</p>'
     : cards.length ? `
       <div class="gross">${due}</div>
@@ -180,13 +147,13 @@ function renderKartei(editorBehalten) {
       <div class="knopfreihe"><button class="btn hell" data-act="lerne-faellig" ${due ? '' : 'disabled'}>Fällige lernen</button><button class="btn rand-hell" data-act="abfrage-start">Live-Abfrage</button></div>`
     : `<p>Der Kasten ist noch leer. Fotografier deine Vokabelliste, dann füllt er sich.</p><div class="knopfreihe"><a class="btn hell" href="#neu">Vokabeln hinzufügen</a></div>`;
 
-  if (editorBehalten && S.edit && $('#editor') && S.lessons.has(S.edit.lid)) return; // laufende Bearbeitung nicht wegwerfen
+  if (editorBehalten && S.edit && $('#editor') && S.lessons.has(S.edit.lid)) return;
   if (S.edit && !S.lessons.has(S.edit.lid)) S.edit = null;
   const el = $('#lektionen');
   if (S.mode === 'laden') { el.innerHTML = '<p class="leise">Kartei wird geladen …</p>'; return; }
   const ls = lessonsOf(f);
   let h = `<div class="lektionen-kopf"><div><h2>Lektionen</h2>
-    <div class="legende-reihe" aria-hidden="true">${[1, 2, 3, 4, 5].map(k => `<span><i class="f${k}"></i>Fach ${k}</span>`).join('')}</div></div>
+    <div class="legende-reihe" aria-hidden="true">${FAECHER.map(k => `<span><i class="f${k}"></i>Fach ${k}</span>`).join('')}</div></div>
     <a class="btn leer" href="#neu">Neue Lektion</a></div>`;
   if (!ls.length) {
     h += `<div class="leer-zustand"><h3>${f === 'alle' ? 'Noch keine Lektion' : `Noch keine Lektion in ${SPRACHEN[f]}`}</h3>
@@ -203,8 +170,8 @@ function renderKartei(editorBehalten) {
 }
 
 function lessonRow(l) {
-  const cs = cardsOf(l.id), n = cs.length, due = einmalig(cs.filter(isDue)).length, dop = n - einmalig(cs).length;
-  const seg = [1, 2, 3, 4, 5].map(k => { const m = cs.filter(c => (c.fach || 1) === k).length; return m ? `<span class="f${k}" style="width:${(100 * m / n).toFixed(2)}%" title="Fach ${k}: ${m}"></span>` : ''; }).join('');
+  const cs = cardsOf(l.id), n = cs.length, due = einmalig(cs.filter(istFaellig)).length, dop = n - einmalig(cs).length;
+  const seg = FAECHER.map(k => { const m = cs.filter(c => (c.fach || 1) === k).length; return m ? `<span class="f${k}" style="width:${(100 * m / n).toFixed(2)}%" title="Fach ${k}: ${m}"></span>` : ''; }).join('');
   const open = S.edit?.lid === l.id;
   return `<div class="lektion" data-lid="${esc(l.id)}">
     <div class="l-zeile">
@@ -281,7 +248,7 @@ async function loadBeispiel() {
     for (const l of d.lektionen) if (!S.lessons.has(l.id)) put('lektionen', { ...l, erstellt: Date.now() });
     for (const c of d.karten) if (!S.cards.has(c.id)) {
       const fach = c.fach || 1;
-      put('karten', { ...c, ...frisch(), fach, faellig: plusDays(Math.max(0, fach - 2)), erstellt: Date.now() });
+      put('karten', { ...c, ...frisch(), fach, faellig: inTagen(Math.max(0, fach - 2)), erstellt: Date.now() });
     }
     renderKartei();
     toast('Beispiel-Lektionen geladen. Du kannst sie später löschen.');
@@ -290,7 +257,6 @@ async function loadBeispiel() {
   }
 }
 
-/* ---------- Sichern, teilen, einfügen ---------- */
 const alsApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function extrasHTML() {
@@ -311,7 +277,7 @@ function kopiere(text) {
   (document.querySelector('dialog[open]') || document.body).append(ta);
   ta.select(); ta.setSelectionRange(0, text.length);
   let ok = false;
-  try { ok = document.execCommand('copy'); } catch { /* egal */ }
+  try { ok = document.execCommand('copy'); } catch {}
   ta.remove();
   if (!ok) navigator.clipboard?.writeText(text).catch(() => toast('Kopieren hat nicht geklappt.'));
   return ok;
@@ -347,14 +313,13 @@ function pruefeLink() {
   return true;
 }
 function ladeSicherung(d) {
-  const l = abgleich(S.lessons, d.lektionen), k = abgleich(S.cards, d.karten);
+  const l = zuUebernehmen(S.lessons, d.lektionen), k = zuUebernehmen(S.cards, d.karten);
   l.forEach(x => put('lektionen', x)); k.forEach(x => put('karten', x));
   S.filter = 'alle'; store.set('filter', 'alle');
   toast(k.length ? `${plural(k.length, 'Karte', 'Karten')} aus der Sicherung geladen` : 'Aus der Sicherung war schon alles da.');
   go('kartei'); renderKartei();
 }
 
-/* Ein Fenster zum Einfügen für alles: Ergebnis aus ChatGPT, Liste, KI-Antwort, geteilte Lektion, Sicherung */
 const EINF = {
   lektion: ['Geteilte Lektion einfügen', 'Füg den Link oder die Nachricht ein, die du bekommen hast.', 'Darin steckt kein Link zu einer Lektion.'],
   liste: ['Liste einfügen', 'Eine Vokabel pro Zeile, Wort und Bedeutung mit Tabulator, = oder Strich getrennt. Die Antwort von ChatGPT geht auch.', 'Darin ist keine Vokabelliste zu erkennen.'],
@@ -382,12 +347,11 @@ async function einfuegen() {
     if (neu) { zu(); S.draft.rows = neu; S.draft.info = 'Ergänzt. Schau nochmal drüber, ob alles stimmt.'; return renderNeu(); }
   } else if (einfArt === 'liste') {
     const json = zeilenLesen(text), rows = json.length ? json : /^\s*[\[{]/.test(text) ? [] : vokabeln(textZeilen(text), draft().sprache).rows;
-    if (rows.length) { zu(); dazu(rows); return renderNeu(); }
+    if (rows.length) { zu(); zeilenAnhaengen(rows); return renderNeu(); }
   }
   const f = $('#einf-fehler'); f.textContent = EINF[einfArt][2]; f.hidden = false;
 }
 
-/* ---------- Auswahl für Lernen und Abfrage ---------- */
 function setupHTML(kind) {
   const s = S.sel, sp = s.sprache, ls = lessonsOf(sp), name = SPRACHEN[sp];
   const dirs = [['fd', `${name} → Deutsch`], ['df', `Deutsch → ${name}`], ['mix', 'Gemischt']];
@@ -406,7 +370,7 @@ function pool(kind) {
   const s = S.sel;
   const lids = s.lessons.filter(id => S.lessons.get(id)?.sprache === s.sprache);
   let cs = cardsSp(s.sprache).filter(c => !lids.length || lids.includes(c.lektion));
-  if (kind === 'lernen' && s.nur === 'faellig') cs = cs.filter(isDue);
+  if (kind === 'lernen' && s.nur === 'faellig') cs = cs.filter(istFaellig);
   return einmalig(cs);
 }
 function updateStart(kind) {
@@ -424,7 +388,6 @@ function updateStart(kind) {
   }
 }
 
-/* ---------- Lernen (Karteikarten umdrehen) ---------- */
 function renderLernen() {
   const el = $('#lernen');
   if (S.learn) return renderSession(el);
@@ -436,18 +399,12 @@ function renderLernen() {
     </form>`;
   updateStart('lernen');
 }
-/* stapel: was in dieser Runde noch kommt. Gewusst = raus aus dem Stapel, nicht gewusst = kommt nach ein paar Karten wieder. */
-const neueRunde = (ids, dirs, uebung) => ({ v: 2, alle: ids, stapel: [...ids], dirs, flip: false, gewusst: [], verpasst: {}, hist: [], uebung, ende: false });
-function lernKarte() {
-  const L = S.learn;
-  if (!L || L.ende) return null;
-  while (L.stapel.length && !S.cards.has(L.stapel[0])) L.stapel.shift(); // inzwischen gelöschte Karten überspringen
-  return S.cards.get(L.stapel[0]) || null;
-}
+const hatKarte = id => S.cards.has(id);
+const lernKarte = () => S.cards.get(runde.aktuelleId(S.learn, hatKarte)) || null;
 function startLearn(cards, dir) {
-  const ids = shuffle(einmalig(cards).map(c => c.id));
+  const ids = mischen(einmalig(cards).map(c => c.id));
   if (!ids.length) return;
-  S.learn = neueRunde(ids, richtungen(ids, dir), false);
+  S.learn = runde.neueRunde(ids, richtungen(ids, dir));
   if (S.view === 'lernen') renderLernen(); else go('lernen');
 }
 const rateButtons = flipped => flipped
@@ -456,7 +413,7 @@ const rateButtons = flipped => flipped
 function renderSession(el) {
   const L = S.learn, c = lernKarte();
   if (!c) return renderLearnEnd(el);
-  const da = id => S.cards.has(id), n = L.alle.filter(da).length, k = L.gewusst.filter(da).length;
+  const { gesamt: n, gewusst: k } = runde.fortschritt(L, hatKarte);
   const dir = L.dirs[c.id] || 'fd', sp = c.sprache, name = SPRACHEN[sp] || '';
   const ecke = `<span class="k-ecke">${esc(name)}, ${esc(S.lessons.get(c.lektion)?.name || '')}</span>`;
   const front = dir === 'fd'
@@ -484,33 +441,17 @@ function flip() {
 function rate(ok) {
   const L = S.learn, c = lernKarte();
   if (!c || !L.flip) return;
-  const id = c.id, schon = !!L.verpasst[id], paar = zwillinge(c);
-  L.hist.push({ stapel: [...L.stapel], gewusst: [...L.gewusst], verpasst: { ...L.verpasst }, prev: L.uebung ? [] : paar.map(z => [z.id, stand(z)]) });
-  if (L.hist.length > 20) L.hist.shift();
-  L.stapel.shift();
-  let f = null;
-  if (ok) {
-    L.gewusst.push(id);
-    f = schon ? { fach: 1, faellig: plusDays(1), zuletzt: Date.now() } : nextState(c, true); // erst nach Wiederholen gewusst: kein Fach weiter
-  } else {
-    L.verpasst[id] = true;
-    L.stapel.splice(Math.min(4, L.stapel.length), 0, id);
-    if (!schon) f = nextState(c, false);
-  }
-  if (f && !L.uebung) paar.forEach(z => patch('karten', z.id, f));
-  L.flip = false;
+  runde.bewerte(L, c, ok, zwillinge(c)).forEach(([id, f]) => patch('karten', id, f));
   renderLernen(); focusCard();
 }
 function undo() {
-  const L = S.learn, h = L?.hist.pop(); if (!h) return;
-  h.prev.forEach(([id, f]) => patch('karten', id, f));
-  L.stapel = h.stapel; L.gewusst = h.gewusst; L.verpasst = h.verpasst; L.flip = false;
+  const prev = S.learn && runde.zuruecknehmen(S.learn); if (!prev) return;
+  prev.forEach(([id, f]) => patch('karten', id, f));
   renderLernen(); focusCard();
 }
 function renderLearnEnd(el) {
-  const L = S.learn, n = new Set([...L.gewusst, ...Object.keys(L.verpasst)]).size;
-  const ok = L.gewusst.filter(id => !L.verpasst[id]).length;
-  const wrong = Object.keys(L.verpasst).map(id => S.cards.get(id)).filter(Boolean);
+  const L = S.learn, { gesamt: n, gleichGewusst: ok, falsche } = runde.ergebnis(L, hatKarte);
+  const wrong = falsche.map(id => S.cards.get(id));
   el.innerHTML = `<div class="ergebnis">
     <h1>${n && ok === n ? 'Alles gewusst!' : 'Runde geschafft'}</h1>
     <p class="gross">${ok} von ${n}</p>
@@ -520,7 +461,6 @@ function renderLearnEnd(el) {
   </div>`;
 }
 
-/* ---------- Live-Abfrage: Gespräch in ChatGPT ---------- */
 function renderAbfrage() {
   const el = $('#abfrage');
   if (S.talk) return renderTalk(el);
@@ -531,14 +471,9 @@ function renderAbfrage() {
     </form>`;
   updateStart('abfrage');
 }
-function pickCards(cards, n) {
-  const scored = cards.map(c => ({ c, s: (isDue(c) ? 0 : 6) + (c.fach || 1) * 2 - Math.min(c.falsch || 0, 4) + Math.random() * 4 }));
-  return shuffle(scored.sort((a, b) => a.s - b.s).slice(0, n).map(x => x.c));
-}
-/* Die Anweisung wird beim Start festgehalten, damit die Nummern zum Ergebnis passen, auch wenn sich Karten ändern. */
 function startTalk(cards) {
   if (!cards.length) return;
-  const picked = pickCards(cards, S.sel.anzahl), ids = picked.map(c => c.id);
+  const picked = auswahl(cards, S.sel.anzahl), ids = picked.map(c => c.id);
   S.talk = { v: 1, ids, text: gespraechPrompt(picked, richtungen(ids, S.sel.dir)), res: {}, phase: 'los' };
   if (S.view === 'abfrage') { renderAbfrage(); window.scrollTo(0, 0); } else go('abfrage');
 }
@@ -576,11 +511,10 @@ function renderTalk(el) {
 function talkUebernehmen() {
   const T = S.talk;
   T.res = Object.fromEntries(Object.entries(T.res).filter(([id]) => S.cards.has(id)));
-  for (const [id, ok] of Object.entries(T.res)) { const c = S.cards.get(id), f = nextState(c, ok); zwillinge(c).forEach(z => patch('karten', z.id, f)); }
+  for (const [id, ok] of Object.entries(T.res)) { const c = S.cards.get(id), f = naechsterStand(c, ok); zwillinge(c).forEach(z => patch('karten', z.id, f)); }
   T.phase = 'fertig'; renderAbfrage(); window.scrollTo(0, 0);
 }
 
-/* ---------- Hinzufügen: Fotos, Dateien, Text ---------- */
 const neuerEntwurf = sprache => ({ sprache, lid: 'neu', name: '', rows: [], phase: 'fotos', fotos: [], msg: '', info: '', weg: [] });
 const entwurfWeg = () => { S.draft?.ctrl?.abort(); S.draft?.fotos.forEach(f => f.url && URL.revokeObjectURL(f.url)); S.draft = null; };
 function draft() {
@@ -651,8 +585,7 @@ async function addDateien(list) {
     : fremd ? 'Diese Datei kann die App nicht lesen. Es gehen Fotos, PDF, Word (.docx) und Text.' : '';
   if (S.view === 'neu') renderNeu();
 }
-/* neue Zeilen an die Liste hängen, Doppelte weglassen */
-function dazu(rows) {
+function zeilenAnhaengen(rows) {
   const D = draft();
   D.rows = D.rows.filter(r => clean(r));
   const neu = ohneDoppelte(rows, D.rows);
@@ -682,7 +615,7 @@ async function erkennen() {
       D.weg.push(...ignoriert);
       if (!rows.length) { leer.push(heisst(f)); continue; }
       f.gelesen = true;
-      const n = dazu(rows);
+      const n = zeilenAnhaengen(rows);
       gefunden += n; doppelt += rows.length - n;
     }
     if (leer.length) D.msg = `In ${leer.join(', ')} wurde keine Vokabelliste erkannt. Fotografier sie gerade von oben, hell und scharf.`;
@@ -714,7 +647,7 @@ function saveDraft() {
     if (!name) { D.msg = 'Gib der Lektion noch einen Namen, zum Beispiel „Lektion 12“.'; renderNeu(); $('#n-name')?.focus(); return; }
     l = { id: newId('l'), name, sprache: D.sprache, erstellt: Date.now() };
     put('lektionen', l);
-    navigator.storage?.persist?.().catch(() => {}); // Browser bitten, die Karten nicht von selbst wegzuräumen
+    navigator.storage?.persist?.().catch(() => {});
   }
   const start = Math.max(-1, ...vorhanden.map(c => c.pos ?? 0)) + 1;
   rows.forEach((r, i) => put('karten', newCard(l, r, start + i)));
@@ -723,7 +656,6 @@ function saveDraft() {
   go('kartei');
 }
 
-/* ---------- Ereignisse ---------- */
 document.addEventListener('click', e => {
   const t = e.target;
   const f = t.closest('[data-filter]');
@@ -748,7 +680,7 @@ document.addEventListener('click', e => {
   const lid = a.closest('[data-lid]')?.dataset.lid;
   const D = S.draft;
   switch (a.dataset.act) {
-    case 'lerne-faellig': return startLearn(cardsSp(S.filter).filter(isDue), S.sel.dir);
+    case 'lerne-faellig': return startLearn(cardsSp(S.filter).filter(istFaellig), S.sel.dir);
     case 'abfrage-start': if (S.filter !== 'alle') { S.sel.sprache = S.filter; S.sel.lessons = []; } if (S.talk?.phase === 'fertig') S.talk = null; return go('abfrage');
     case 'beispiel': return loadBeispiel();
     case 'l-lernen': case 'l-abfrage': {
@@ -768,11 +700,11 @@ document.addEventListener('click', e => {
     case 'gewusst': return rate(true);
     case 'nicht': return rate(false);
     case 'undo': return undo();
-    case 'lern-ende': { const L = S.learn; if (!L) return; if (L.gewusst.length || Object.keys(L.verpasst).length) L.ende = true; else S.learn = null; return renderLernen(); }
-    case 'lern-nochmal': { const L = S.learn, wrong = Object.keys(L.verpasst).filter(id => S.cards.has(id)); S.learn = neueRunde(shuffle(wrong), L.dirs, true); return renderLernen(); }
+    case 'lern-ende': { const L = S.learn; if (!L) return; if (runde.angefangen(L)) L.ende = true; else S.learn = null; return renderLernen(); }
+    case 'lern-nochmal': { const L = S.learn; S.learn = runde.neueRunde(mischen(runde.ergebnis(L, hatKarte).falsche), L.dirs, true); return renderLernen(); }
     case 'lern-neu': S.learn = null; return renderLernen();
     case 'zur-kartei': S.learn = null; if (S.talk?.phase === 'fertig') S.talk = null; return go('kartei');
-    case 'g-kopieren': kopiere(S.talk.text); return toast('Anweisung kopiert. Füg sie in ChatGPT ein.'); // der Link öffnet ChatGPT
+    case 'g-kopieren': kopiere(S.talk.text); return toast('Anweisung kopiert. Füg sie in ChatGPT ein.');
     case 'g-ergebnis': return oeffneEinfuegen('ergebnis');
     case 'g-selbst': S.talk.phase = 'pruefen'; return renderAbfrage();
     case 'g-zurueck': S.talk.phase = 'los'; return renderAbfrage();
@@ -780,7 +712,7 @@ document.addEventListener('click', e => {
     case 'g-ende': if (S.talk?.phase === 'fertig' || armed(a)) { S.talk = null; renderAbfrage(); } return;
     case 'g-lernen': { const wrong = talkKarten().filter(c => S.talk.res[c.id] === false); S.talk = null; return startLearn(wrong, S.sel.dir); }
     case 'l-teilen': return teileLektion(lid);
-    case 's-speichern': herunterladen(`vokabelkartei-${today()}.json`, sicherung([...S.lessons.values()], [...S.cards.values()])); return toast('Sicherung gespeichert');
+    case 's-speichern': herunterladen(`vokabelkartei-${heute()}.json`, sicherung([...S.lessons.values()], [...S.cards.values()])); return toast('Sicherung gespeichert');
     case 's-laden': return $('#s-datei').click();
     case 'einfuegen': return oeffneEinfuegen('lektion');
     case 'liste-einfuegen': return oeffneEinfuegen('liste');
@@ -839,7 +771,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('keydown', e => {
   if (S.view !== 'lernen' || !lernKarte()) return;
   if (e.target.closest?.('input, textarea, select')) return;
-  if (e.repeat && (e.key === ' ' || e.key === 'Enter')) return e.preventDefault(); // gedrückt gehaltene Taste
+  if (e.repeat && (e.key === ' ' || e.key === 'Enter')) return e.preventDefault();
   if ((e.key === ' ' || e.key === 'Enter') && e.target.closest?.('button')) return; // Knopf macht das selbst
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
   else if (e.key === 'ArrowRight' && S.learn.flip) { e.preventDefault(); rate(true); }
@@ -867,7 +799,6 @@ document.addEventListener('paste', e => {
 window.addEventListener('hashchange', () => { if (!pruefeLink()) show(fromHash()); });
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'kartei') renderKartei(true); });
 
-/* ---------- Start ---------- */
 /* Was gerade läuft, wird festgehalten: Beim Wechsel zu ChatGPT wirft das Handy die App manchmal aus dem Speicher. */
 function merken() {
   const D = S.draft;
@@ -878,7 +809,7 @@ function merken() {
 }
 function erinnern() {
   let d = {};
-  try { d = JSON.parse(store.get('stand') || '{}') || {}; } catch { /* egal */ }
+  try { d = JSON.parse(store.get('stand') || '{}') || {}; } catch {}
   if (d.sel) Object.assign(S.sel, d.sel);
   if (d.learn?.v === 2) S.learn = d.learn;
   if (d.talk?.v === 1) S.talk = d.talk;
@@ -891,7 +822,7 @@ window.addEventListener('pagehide', merken);
 document.addEventListener('visibilitychange', () => { if (document.hidden) merken(); });
 
 status();
-await initDb(); // erst die Karten, dann der gemerkte Stand: sonst gelten alle Karten der Lernrunde als gelöscht
+await initDb();
 erinnern();
 if (!pruefeLink()) show(fromHash());
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

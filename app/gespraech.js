@@ -1,5 +1,3 @@
-/* Das Live-Gespräch läuft in der ChatGPT-App (Sprachmodus). Hier entstehen die Anweisung dafür
-   und das Lesen der Ergebniszeile, die ChatGPT am Ende schreibt. */
 import { SPRACHEN } from './vokabeln.js';
 
 export function gespraechPrompt(cards, dirs) {

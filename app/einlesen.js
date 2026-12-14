@@ -1,11 +1,9 @@
-/* Liest Fotos, PDF-, Word- und Textdateien auf dem Gerät. Nichts wird hochgeladen.
-   Die großen Programmteile dafür (vendor/) lädt der Browser erst beim ersten Einlesen. */
 import { balkenWeg, pdfZeilen, textZeilen, vokabeln, zeilenBilden } from './vokabeln.js';
 
 const ort = p => new URL('vendor/' + p, import.meta.url).href;
 /* Latein: Deutsch liest die Buchstaben, Maori kennt die Längenzeichen (siehe laengen() in vokabeln.js). */
 const MODELLE = { la: ['deu', 'mri'], en: ['eng+deu'] };
-const SEITEN = 40; // mehr Seiten einer PDF liest die App nicht
+const MAX_PDF_SEITEN = 40;
 
 export function oeffneLeser({ sprache, melde = () => {} }) {
   const arbeiter = [], anteil = {};
@@ -25,8 +23,8 @@ export function oeffneLeser({ sprache, melde = () => {} }) {
         }
       });
       arbeiter.push(w);
-      if (geschlossen) { w.terminate(); throw new Error('abgebrochen'); } // beendeter Arbeiter nimmt nichts mehr an
-      await w.setParameters({ tessedit_pageseg_mode: '4' }); // eine Spalte, Zeilen bleiben ganz
+      if (geschlossen) { w.terminate(); throw new Error('abgebrochen'); }
+      await w.setParameters({ tessedit_pageseg_mode: T.PSM.SINGLE_COLUMN });
       return w;
     }));
   }
@@ -56,10 +54,10 @@ export function oeffneLeser({ sprache, melde = () => {} }) {
     lib.GlobalWorkerOptions.workerSrc = ort('pdf/pdf.worker.min.mjs');
     const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: ort('pdf/wasm/'), isEvalSupported: false, verbosity: 0 }).promise;
     const zeilen = [];
-    for (let n = 1; n <= Math.min(doc.numPages, SEITEN) && !geschlossen; n++) {
+    for (let n = 1; n <= Math.min(doc.numPages, MAX_PDF_SEITEN) && !geschlossen; n++) {
       const seite = await doc.getPage(n), { items } = await seite.getTextContent();
       if (items.map(i => i.str || '').join('').trim().length > 20) { zeilen.push(...zeilenBilden(pdfZeilen(items))); continue; }
-      const eins = seite.getViewport({ scale: 1 }), viewport = seite.getViewport({ scale: Math.min(4, 2000 / Math.max(eins.width, eins.height)) }); // eingescannte Seite
+      const eins = seite.getViewport({ scale: 1 }), viewport = seite.getViewport({ scale: Math.min(4, 2000 / Math.max(eins.width, eins.height)) });
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width; canvas.height = viewport.height;
       await seite.render({ canvas, viewport }).promise;
