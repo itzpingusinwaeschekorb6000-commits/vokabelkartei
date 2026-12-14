@@ -38,6 +38,7 @@ npm run test:kern  # nur die schnellen Tests
 node test/browser.js foto teilen   # nur einzelne Browser-Tests
 node test/browser.js bilder        # Bildschirmfotos nach test/shots/
 node test/browser.js echt          # die 6 echten Seiten; nur mit test/privat/ und den Fotos
+node .claude/skills/verify-vokabelkartei/fahre.mjs doctor   # eine Funktion aus Sicht des Nutzers prüfen, siehe Skill verify-vokabelkartei
 VK_URL=https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/ node test/browser.js foto teilen   # gegen die veröffentlichte Seite (nicht: offline, bilder, echt)
 ```
 
