@@ -56,11 +56,11 @@ const SEED = `(async dup => {
   const db = await (await import('./speicher.js')).openDb();
   const d = await (await fetch('./beispiel.json')).json();
   const ds = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  for (const l of d.lektionen) await db.doc('lektionen/' + l.id).set(l);
+  for (const l of d.lektionen) await db.schreibe('lektionen', l);
   for (const c of d.karten) {
     const k = { ...c, faellig: ds(Math.max(0, c.fach - 2)), richtig: 0, falsch: c.fach === 1 ? 2 : 0, zuletzt: null };
-    await db.doc('karten/' + c.id).set(k);
-    if (dup) for (const x of ['x', 'y']) await db.doc('karten/' + c.id + x).set({ ...k, id: c.id + x, wort: x === 'y' ? c.wort.toUpperCase() : c.wort, pos: c.pos + 100 });
+    await db.schreibe('karten', k);
+    if (dup) for (const x of ['x', 'y']) await db.schreibe('karten', { ...k, id: c.id + x, wort: x === 'y' ? c.wort.toUpperCase() : c.wort, pos: c.pos + 100 });
   }
 })`;
 

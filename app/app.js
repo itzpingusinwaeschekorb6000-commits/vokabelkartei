@@ -1,4 +1,4 @@
-import { openDb } from './speicher.js';
+import { ARTEN, openDb } from './speicher.js';
 import { clean, FELDER, SPRACHEN, textZeilen, vokabeln } from './vokabeln.js';
 import { gespraechPrompt, ergebnisLesen } from './gespraech.js';
 import { fotoPrompt, ergaenzenPrompt, zeilenLesen, ergaenzen } from './ki.js';
@@ -33,6 +33,8 @@ const nextState = (c, ok) => {
   const fach = ok ? Math.min(5, (c.fach || 1) + 1) : 1;
   return { fach, faellig: ok ? plusDays(2 ** (fach - 1)) : today(), richtig: (c.richtig || 0) + (ok ? 1 : 0), falsch: (c.falsch || 0) + (ok ? 0 : 1), zuletzt: Date.now() };
 };
+const frisch = () => ({ fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null });
+const richtungen = (ids, dir) => Object.fromEntries(ids.map(id => [id, dir === 'mix' ? (Math.random() < 0.5 ? 'fd' : 'df') : dir]));
 const stand = c => ({ fach: c.fach || 1, faellig: c.faellig || today(), richtig: c.richtig || 0, falsch: c.falsch || 0, zuletzt: c.zuletzt ?? null });
 
 /* ---------- Zustand ---------- */
@@ -45,67 +47,33 @@ const S = {
 };
 
 /* ---------- Speichern ---------- */
-/* Bis zu 4 Vorgänge gleichzeitig, aber nie zwei für dasselbe Dokument. */
-const jobs = [], aktiv = new Set(), waiting = {}, server = {};
-let gescheitert = false;
 const mapOf = n => n === 'lektionen' ? S.lessons : S.cards;
-function setMap(n, docs) { const m = new Map(); for (const d of docs) m.set(d.id, d); if (n === 'lektionen') S.lessons = m; else S.cards = m; }
-function write(pfad, fn) { jobs.push({ pfad, fn }); S.pending++; status(); pump(); }
-function pump() {
-  while (aktiv.size < 4) {
-    const i = jobs.findIndex(j => !aktiv.has(j.pfad));
-    if (i < 0) return;
-    const [j] = jobs.splice(i, 1);
-    aktiv.add(j.pfad);
-    schreibe(j);
-  }
-}
-async function schreibe(j) {
-  try {
-    for (let v = 1; ; v++) {
-      try { await j.fn(); break; } catch (e) {
-        if (v > 5 || !/rate|exhaust|unavailable/i.test(e?.code || '')) throw e;
-        await new Promise(r => setTimeout(r, 1500 * v));
-      }
-    }
-  } catch (e) {
+let gescheitert = false;
+async function speichere(arbeit) {
+  if (!S.db) return;
+  S.pending++; status();
+  try { await arbeit(S.db); } catch (e) {
     console.error(e); gescheitert = true;
     toast('Speichern hat nicht geklappt. Vielleicht ist der Speicher auf dem Gerät voll.');
   }
-  aktiv.delete(j.pfad); S.pending--; status();
-  if (S.pending) return pump();
-  if (gescheitert) { gescheitert = false; Object.assign(waiting, server); } // zeigen, was wirklich gespeichert ist
-  setTimeout(uebernehmen, 400); // kurz warten, damit kein veralteter Stand die letzte Änderung überschreibt
+  S.pending--; status();
+  if (S.pending || !gescheitert) return;
+  gescheitert = false;
+  await laden();
+  refresh();
 }
-function uebernehmen() {
-  if (S.pending) return;
-  let neu = false;
-  for (const n in waiting) { setMap(n, waiting[n]); delete waiting[n]; neu = true; }
-  if (neu) refresh();
-}
-function put(n, o) { mapOf(n).set(o.id, o); if (S.db) write(n + '/' + o.id, () => S.db.doc(n + '/' + o.id).set(o)); }
-function patch(n, id, f) { const m = mapOf(n), o = m.get(id); if (!o) return; m.set(id, { ...o, ...f }); if (S.db) write(n + '/' + id, () => S.db.doc(n + '/' + id).update(f)); }
-function drop(n, id) { mapOf(n).delete(id); if (S.db) write(n + '/' + id, () => S.db.doc(n + '/' + id).delete()); }
+function put(n, o) { mapOf(n).set(o.id, o); speichere(db => db.schreibe(n, o)); }
+function patch(n, id, f) { const o = mapOf(n).get(id); if (o) put(n, { ...o, ...f }); }
+function drop(n, id) { mapOf(n).delete(id); speichere(db => db.loesche(n, id)); }
 window.addEventListener('beforeunload', e => { if (S.pending) { e.preventDefault(); e.returnValue = ''; } });
 
-/* fertig, sobald alles geladen ist (oder feststeht, dass es nicht geht) */
+async function laden() {
+  const [lektionen, karten] = await Promise.all(ARTEN.map(n => S.db.alle(n)));
+  S.lessons = new Map(lektionen.map(l => [l.id, l]));
+  S.cards = new Map(karten.map(c => [c.id, c]));
+}
 async function initDb() {
-  try { S.db = await openDb(); } catch (e) { console.error(e); S.mode = 'lokal'; return; }
-  await new Promise(fertig => {
-    const got = {};
-    const timer = setTimeout(() => { S.mode = 'fehler'; fertig(); }, 10000);
-    for (const n of ['lektionen', 'karten']) {
-      S.db.collection(n).onSnapshot(snap => {
-        got[n] = true;
-        const docs = snap.docs.map(d => d.data());
-        server[n] = docs;
-        if (S.pending) waiting[n] = docs; else { delete waiting[n]; setMap(n, docs); }
-        if (!got.lektionen || !got.karten) return;
-        if (S.mode !== 'db') { clearTimeout(timer); S.mode = 'db'; fertig(); }
-        refresh();
-      });
-    }
-  });
+  try { S.db = await openDb(); await laden(); S.mode = 'db'; } catch (e) { console.error(e); S.db = null; S.mode = 'lokal'; }
 }
 
 /* ---------- Daten abfragen ---------- */
@@ -113,7 +81,7 @@ const lessonsOf = sp => [...S.lessons.values()].filter(l => sp === 'alle' || l.s
 const cardsOf = lid => [...S.cards.values()].filter(c => c.lektion === lid).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
 const cardsSp = sp => [...S.cards.values()].filter(c => (sp === 'alle' || c.sprache === sp) && S.lessons.has(c.lektion));
 const emptyRow = () => ({ wort: '', formen: '', bedeutung: '', notiz: '' });
-const newCard = (l, vals, pos) => ({ id: newId('k'), lektion: l.id, sprache: l.sprache, ...vals, pos, fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null, erstellt: Date.now() });
+const newCard = (l, vals, pos) => ({ id: newId('k'), lektion: l.id, sprache: l.sprache, ...vals, pos, ...frisch(), erstellt: Date.now() });
 
 /* Doppelte: gleiches Wort mit gleicher Bedeutung in derselben Lektion (Längenzeichen und Großschreibung egal) */
 const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*hier:\s*/, '').replace(/[^a-zß0-9]+/g, ' ').trim() || String(t || '').trim();
@@ -150,8 +118,7 @@ function status() {
 }
 function hinweis() {
   const el = $('#speicherhinweis');
-  const t = S.mode === 'lokal' ? 'In diesem Browser kann die App nichts speichern, vielleicht ist es ein privates Fenster. Beim Schließen sind deine Karten weg.'
-    : S.mode === 'fehler' ? 'Die Kartei konnte nicht geladen werden. Lade die Seite neu.' : '';
+  const t = S.mode === 'lokal' ? 'In diesem Browser kann die App nichts speichern, vielleicht ist es ein privates Fenster. Beim Schließen sind deine Karten weg.' : '';
   el.textContent = t; el.hidden = !t;
 }
 let toastT;
@@ -224,7 +191,7 @@ function renderKartei(editorBehalten) {
   if (!ls.length) {
     h += `<div class="leer-zustand"><h3>${f === 'alle' ? 'Noch keine Lektion' : `Noch keine Lektion in ${SPRACHEN[f]}`}</h3>
       <p>Fotografier eine Vokabelliste aus deinem Buch oder Heft, oder nimm eine PDF- oder Word-Datei. Die App liest die Wörter ab, du prüfst sie und speicherst.</p>
-      <div class="knopfreihe"><a class="btn" href="#neu">Vokabeln hinzufügen</a>${S.lessons.size || !['db', 'lokal'].includes(S.mode) ? '' : '<button class="btn leer" data-act="beispiel">Beispiel-Lektionen laden</button>'}</div></div>`;
+      <div class="knopfreihe"><a class="btn" href="#neu">Vokabeln hinzufügen</a>${S.lessons.size ? '' : '<button class="btn leer" data-act="beispiel">Beispiel-Lektionen laden</button>'}</div></div>`;
   } else {
     for (const sp of ['la', 'en']) {
       const g = ls.filter(l => l.sprache === sp);
@@ -298,7 +265,7 @@ function saveEdit() {
   toast('Änderungen gespeichert');
 }
 function resetLesson(lid) {
-  for (const c of cardsOf(lid)) patch('karten', c.id, { fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null });
+  for (const c of cardsOf(lid)) patch('karten', c.id, frisch());
   closeEdit(); toast('Alle Karten liegen wieder in Fach 1');
 }
 function deleteLesson(lid) {
@@ -314,7 +281,7 @@ async function loadBeispiel() {
     for (const l of d.lektionen) if (!S.lessons.has(l.id)) put('lektionen', { ...l, erstellt: Date.now() });
     for (const c of d.karten) if (!S.cards.has(c.id)) {
       const fach = c.fach || 1;
-      put('karten', { ...c, fach, faellig: plusDays(Math.max(0, fach - 2)), richtig: 0, falsch: 0, zuletzt: null, erstellt: Date.now() });
+      put('karten', { ...c, ...frisch(), fach, faellig: plusDays(Math.max(0, fach - 2)), erstellt: Date.now() });
     }
     renderKartei();
     toast('Beispiel-Lektionen geladen. Du kannst sie später löschen.');
@@ -357,7 +324,7 @@ function herunterladen(name, text) {
 async function teileLektion(lid) {
   const l = S.lessons.get(lid); if (!l) return;
   const link = location.origin + location.pathname + '#teilen=' + await packen(l, einmalig(cardsOf(lid)));
-  if (link.length > 8000) { herunterladen(`${l.name || 'Lektion'}.json`, sicherung([l], cardsOf(lid).map(c => ({ ...c, fach: 1, faellig: today(), richtig: 0, falsch: 0, zuletzt: null })))); return toast('Die Lektion ist zu groß für einen Link. Schick stattdessen diese Datei.'); }
+  if (link.length > 8000) { herunterladen(`${l.name || 'Lektion'}.json`, sicherung([l], cardsOf(lid).map(c => ({ ...c, ...frisch() })))); return toast('Die Lektion ist zu groß für einen Link. Schick stattdessen diese Datei.'); }
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { return await navigator.share({ title: `Vokabeln: ${l.name}`, text: `Vokabeln „${l.name}“ für die Vokabelkartei:`, url: link }); } catch (e) { if (e?.name === 'AbortError') return; }
   }
@@ -480,9 +447,7 @@ function lernKarte() {
 function startLearn(cards, dir) {
   const ids = shuffle(einmalig(cards).map(c => c.id));
   if (!ids.length) return;
-  const dirs = {};
-  ids.forEach(id => { dirs[id] = dir === 'mix' ? (Math.random() < 0.5 ? 'fd' : 'df') : dir; });
-  S.learn = neueRunde(ids, dirs, false);
+  S.learn = neueRunde(ids, richtungen(ids, dir), false);
   if (S.view === 'lernen') renderLernen(); else go('lernen');
 }
 const rateButtons = flipped => flipped
@@ -573,9 +538,8 @@ function pickCards(cards, n) {
 /* Die Anweisung wird beim Start festgehalten, damit die Nummern zum Ergebnis passen, auch wenn sich Karten ändern. */
 function startTalk(cards) {
   if (!cards.length) return;
-  const s = S.sel, picked = pickCards(cards, s.anzahl), dirs = {};
-  picked.forEach(c => { dirs[c.id] = s.dir === 'mix' ? (Math.random() < 0.5 ? 'fd' : 'df') : s.dir; });
-  S.talk = { v: 1, ids: picked.map(c => c.id), text: gespraechPrompt(picked, dirs), res: {}, phase: 'los' };
+  const picked = pickCards(cards, S.sel.anzahl), ids = picked.map(c => c.id);
+  S.talk = { v: 1, ids, text: gespraechPrompt(picked, richtungen(ids, S.sel.dir)), res: {}, phase: 'los' };
   if (S.view === 'abfrage') { renderAbfrage(); window.scrollTo(0, 0); } else go('abfrage');
 }
 const talkKarten = () => S.talk.ids.map(id => S.cards.get(id)).filter(Boolean);
@@ -618,6 +582,7 @@ function talkUebernehmen() {
 
 /* ---------- Hinzufügen: Fotos, Dateien, Text ---------- */
 const neuerEntwurf = sprache => ({ sprache, lid: 'neu', name: '', rows: [], phase: 'fotos', fotos: [], msg: '', info: '', weg: [] });
+const entwurfWeg = () => { S.draft?.ctrl?.abort(); S.draft?.fotos.forEach(f => f.url && URL.revokeObjectURL(f.url)); S.draft = null; };
 function draft() {
   return S.draft || (S.draft = neuerEntwurf(S.filter !== 'alle' ? S.filter : S.sel.sprache));
 }
@@ -753,8 +718,7 @@ function saveDraft() {
   }
   const start = Math.max(-1, ...vorhanden.map(c => c.pos ?? 0)) + 1;
   rows.forEach((r, i) => put('karten', newCard(l, r, start + i)));
-  D.fotos.forEach(f => f.url && URL.revokeObjectURL(f.url));
-  S.draft = null; S.filter = l.sprache; store.set('filter', l.sprache);
+  entwurfWeg(); S.filter = l.sprache; store.set('filter', l.sprache);
   toast(`${plural(rows.length, 'Karte', 'Karten')} in „${l.name}“ gespeichert${gesamt > rows.length ? `, ${gesamt - rows.length} doppelte weggelassen` : ''}`);
   go('kartei');
 }
@@ -832,7 +796,7 @@ document.addEventListener('click', e => {
     case 'lesen-stop': if (D) { D.ctrl?.abort(); D.phase = 'fotos'; D.ctrl = null; renderNeu(); } return;
     case 'n-zeile': draft().rows.push(emptyRow()); renderNeu(); return focusLast('#neu');
     case 'n-speichern': return saveDraft();
-    case 'n-verwerfen': if (armed(a) && D) { D.ctrl?.abort(); D.fotos.forEach(x => x.url && URL.revokeObjectURL(x.url)); S.draft = null; renderNeu(); } return;
+    case 'n-verwerfen': if (armed(a) && D) { entwurfWeg(); renderNeu(); } return;
   }
 });
 
