@@ -1,4 +1,4 @@
-import { naechsterStand, spaetGewusst, stand } from './kasten.js';
+import { fuerZwillinge, spaetGewusst, stand } from './kasten.js';
 
 const WIEDER_NACH = 4, VERLAUF = 20;
 
@@ -12,16 +12,16 @@ export function bewerte(L, karte, ok, zwillinge) {
   if (L.hist.length > VERLAUF) L.hist.shift();
   L.stapel = L.stapel.slice(L.stapel.indexOf(id) + 1);
   L.flip = false;
-  let f = null;
+  let aenderungen;
   if (ok) {
     L.gewusst.push(id);
-    f = schon ? spaetGewusst() : naechsterStand(karte, true);
+    aenderungen = schon ? zwillinge.map(z => [z.id, spaetGewusst()]) : fuerZwillinge(karte, zwillinge, true);
   } else {
     L.verpasst[id] = true;
     L.stapel.splice(Math.min(WIEDER_NACH, L.stapel.length), 0, id);
-    if (!schon) f = naechsterStand(karte, false);
+    aenderungen = schon ? [] : fuerZwillinge(karte, zwillinge, false);
   }
-  return f && !L.uebung ? zwillinge.map(z => [z.id, f]) : [];
+  return L.uebung ? [] : aenderungen;
 }
 
 export function zuruecknehmen(L) {

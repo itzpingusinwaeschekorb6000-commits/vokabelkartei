@@ -26,5 +26,5 @@ The start view shows the card box with boxes 1 to 5, the number of cards due tod
 
 ## Gotchas
 
-- Duplicates only exist if you make them, for example by saving the same row twice through `#neu`. The example seed has none.
+- The normal seed has no duplicates. Run with `--doppelt` to get two extra copies of every card.
 - The box drawing is `role="img"`. Read its counts from the `aria-label` on `.kasten`.

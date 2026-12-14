@@ -7,7 +7,7 @@ import { starte } from '../../../test/harness.js';
 
 const HILFE = `Aufruf:
   node .claude/skills/verify-vokabelkartei/fahre.mjs doctor [--url URL]
-  node .claude/skills/verify-vokabelkartei/fahre.mjs lauf <schritte.mjs> [--leer] [--breite N] [--hoehe N] [--ziel '#neu'] [--url URL]`;
+  node .claude/skills/verify-vokabelkartei/fahre.mjs lauf <schritte.mjs> [--leer | --doppelt] [--breite N] [--hoehe N] [--ziel '#neu'] [--url URL]`;
 
 const args = process.argv.slice(2);
 const befehl = args[0];
@@ -23,7 +23,7 @@ const notiz = t => { protokoll.push(String(t)); console.log(String(t)); };
 const { seite, zu } = await starte({ url: wert('--url'), praefix: 'vk-verify-profil-' });
 let gut = true, s;
 try {
-  s = await seite({ seed: !args.includes('--leer'), w: +(wert('--breite') || 1200), h: +(wert('--hoehe') || 900), ziel: wert('--ziel') || '' });
+  s = await seite({ seed: !args.includes('--leer'), dup: args.includes('--doppelt'), w: +(wert('--breite') || 1200), h: +(wert('--hoehe') || 900), ziel: wert('--ziel') || '' });
   await s.js(() => bis(() => !$('#status').textContent && !/geladen/.test($('#lektionen').textContent)));
   notiz(`App: ${s.B}`);
   if (befehl === 'doctor') {

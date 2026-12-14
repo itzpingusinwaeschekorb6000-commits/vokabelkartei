@@ -66,7 +66,7 @@ Alles, was veröffentlicht wird, liegt in `app/`. Einfaches JavaScript, kein Bui
 
 Gut zu wissen:
 
-- **Ändert sich etwas in `vendor/` oder `schrift/`, in `sw.js` `FEST` hochzählen**, sonst behalten Geräte die alte Fassung. Neue eigene Dateien in `sw.js` bei `DATEIEN` eintragen.
+- Beim Veröffentlichen setzt der Workflow `pages.yml` in `sw.js` den Namen `FEST` auf eine Prüfsumme über `vendor/` und `schrift/`. Ändert sich dort eine Datei, laden die Geräte sie deshalb von selbst neu. Lokal heißt der Cache `fest-1`. **Neue eigene Dateien in `sw.js` bei `DATEIEN` eintragen**, sonst fehlen sie ohne Internet.
 - Die Sicherheitsregel (CSP) in `index.html` erlaubt nur die eigene Adresse. Die App kann Fotos also gar nicht woanders hinschicken.
 - Tesseract liest jede Latein-Seite zweimal: mit `deu` (Buchstaben) und mit `mri`, dem Maori-Paket (Längenzeichen). `vokabeln.js` fügt beides zusammen. Dunkle Balken werden vorher entfernt.
 - Der Link zum Teilen enthält die ganze Lektion, aber keinen Lernstand. Sie steht hinter dem `#` und geht deshalb an keinen Server.

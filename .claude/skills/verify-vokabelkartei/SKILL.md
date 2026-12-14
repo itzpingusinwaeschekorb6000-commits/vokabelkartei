@@ -14,11 +14,12 @@ The UI text is German. Quote it exactly.
 You don't need a separate launch step, because `fahre.mjs` starts everything per run:
 
 ```
-node .claude/skills/verify-vokabelkartei/fahre.mjs lauf <schritte.mjs> [--leer] [--breite 390 --hoehe 844] [--ziel '#neu'] [--url https://…/]
+node .claude/skills/verify-vokabelkartei/fahre.mjs lauf <schritte.mjs> [--leer | --doppelt] [--breite 390 --hoehe 844] [--ziel '#neu'] [--url https://…/]
 ```
 
 - It serves `app/` on a free port at 127.0.0.1. With `--url`, it drives that site instead, for example the live page `https://itzpingusinwaeschekorb6000-commits.github.io/vokabelkartei/`.
 - Without `--leer`, it seeds the example lessons from `app/beispiel.json`: one Latin lesson ("Beispiel: Latein Lektion 1") and one English lesson ("Beispiel: Englisch Unit 1"), cards spread over boxes 1 to 5, with the cards of boxes 1 and 2 due today.
+- `--doppelt` adds two extra copies of every example card, one of them in capitals, for checking how **Zwillinge** are counted and rated.
 - The page is ready when `#status` is empty and `#lektionen` holds no "Kartei wird geladen". The helper waits for this before your steps run.
 
 For a person to look at the app by hand, `npm start` serves it at `http://127.0.0.1:8765`. Don't drive that instance, because it uses the person's real browser data.

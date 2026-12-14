@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auswahl, doppelGruppen, einmalig, frisch, heute, inTagen, istFaellig, naechsterStand, ohneDoppelte, schluessel, zusammenfuehren } from '../app/kasten.js';
+import { auswahl, doppelGruppen, fuerZwillinge, einmalig, frisch, heute, inTagen, istFaellig, naechsterStand, ohneDoppelte, schluessel, zusammenfuehren } from '../app/kasten.js';
 
 test('gewusst: ein Fach weiter, fällig nach 2^(Fach-1) Tagen', () => {
   for (const [fach, tage] of [[1, 2], [2, 4], [3, 8], [4, 16], [5, 16]]) {
@@ -59,4 +59,13 @@ test('auswahl: höchstens n Karten, fällige vor gut gelernten', () => {
   const r = auswahl([...gut, ...faellig], 5);
   assert.equal(r.length, 5);
   assert.ok(r.every(c => c.id.startsWith('f')));
+});
+
+test('Zwillinge: gleicher Fach-Stand, aber jeder behält seine eigenen Zähler', () => {
+  const a = { id: 'a', fach: 2, richtig: 5, falsch: 1 }, b = { id: 'b', fach: 2, richtig: 0, falsch: 3 };
+  const [[ia, fa], [ib, fb]] = fuerZwillinge(a, [a, b], true);
+  assert.deepEqual([ia, fa.fach, fa.faellig, fa.richtig, fa.falsch], ['a', 3, inTagen(4), 6, 1]);
+  assert.deepEqual([ib, fb.fach, fb.faellig, fb.richtig, fb.falsch], ['b', 3, inTagen(4), 1, 3]);
+  const [, [, nb]] = fuerZwillinge(a, [a, b], false);
+  assert.deepEqual([nb.fach, nb.richtig, nb.falsch], [1, 0, 4]);
 });

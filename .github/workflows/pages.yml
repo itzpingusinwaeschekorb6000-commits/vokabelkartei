@@ -19,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Cache-Namen aus vendor/ und schrift/ berechnen
+        run: |
+          fest="fest-$(find app/vendor app/schrift -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)"
+          sed -i "s/FEST = 'fest-1'/FEST = '$fest'/" app/sw.js
+          grep -q "FEST = '$fest'" app/sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app

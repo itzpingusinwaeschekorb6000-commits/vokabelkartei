@@ -11,6 +11,10 @@ export const naechsterStand = (c, ok) => {
   const fach = ok ? Math.min(FAECHER.length, (c.fach || 1) + 1) : 1;
   return { fach, faellig: ok ? inTagen(2 ** (fach - 1)) : heute(), richtig: (c.richtig || 0) + (ok ? 1 : 0), falsch: (c.falsch || 0) + (ok ? 0 : 1), zuletzt: Date.now() };
 };
+export const fuerZwillinge = (karte, zwillinge, ok) => {
+  const f = naechsterStand(karte, ok);
+  return zwillinge.map(z => [z.id, { ...f, richtig: (z.richtig || 0) + (ok ? 1 : 0), falsch: (z.falsch || 0) + (ok ? 0 : 1) }]);
+};
 export const spaetGewusst = () => ({ fach: 1, faellig: inTagen(1), zuletzt: Date.now() });
 
 export const mischen = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

@@ -50,6 +50,8 @@ export const faelle = {
   }),
 
   dup: f(async ({ js }, ok) => {
+    const z = await js(async () => { await gehe('kartei'); return [+$('#heute .gross').textContent, $$('#kasten .zahlen small').reduce((s, x) => s + parseInt(x.textContent), 0)]; });
+    ok('Kasten und „heute fällig“ zählen Doppelte gleich', z[0] === z[1], z.join(' vs '));
     const r = await js(async () => {
       await los(); const seen = {}; let n = 0; while ($('#karte') && n++ < 80) { const x = wort(); seen[x] = (seen[x] || 0) + 1; await bew('gewusst'); }
       act('lern-neu'); await wait(600);

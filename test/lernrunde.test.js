@@ -71,3 +71,10 @@ test('Ergebnis: beim ersten Mal gewusst und die falschen', () => {
   assert.equal(aktuelleId(L, gibt), null);
   assert.deepEqual(ergebnis(L, gibt), { gesamt: 3, gleichGewusst: 2, falsche: ['k0'] });
 });
+
+test('Zwillinge behalten beim Bewerten ihre eigenen Zähler', () => {
+  const { m, L } = runde(2);
+  m.get('k1').richtig = 7;
+  const f = bewerte(L, m.get('k0'), true, [m.get('k0'), m.get('k1')]);
+  assert.deepEqual(f.map(([id, s]) => [id, s.richtig]), [['k0', 1], ['k1', 8]]);
+});

@@ -3,7 +3,7 @@ import { clean, FELDER, SPRACHEN, textZeilen, vokabeln } from './vokabeln.js';
 import { gespraechPrompt, ergebnisLesen } from './gespraech.js';
 import { fotoPrompt, ergaenzenPrompt, zeilenLesen, ergaenzen } from './ki.js';
 import { packen, auspacken, codeAus, sicherung, sicherungLesen, zuUebernehmen } from './teilen.js';
-import { FAECHER, auswahl, doppelGruppen, einmalig, frisch, heute, inTagen, istFaellig, mischen, naechsterStand, ohneDoppelte, schluessel, zusammenfuehren } from './kasten.js';
+import { FAECHER, auswahl, doppelGruppen, einmalig, frisch, fuerZwillinge, heute, inTagen, istFaellig, mischen, ohneDoppelte, schluessel, zusammenfuehren } from './kasten.js';
 import * as runde from './lernrunde.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -135,7 +135,7 @@ function renderKartei(editorBehalten) {
     <div class="kasten" role="img" aria-label="${esc(per.map((a, i) => `Fach ${i + 1}: ${a.length} Karten`).join(', '))}">
       <div class="innen">${per.map((a, i) => `<div class="fach"><div class="trenner"><span class="reiter">${i + 1}</span></div>${a.length ? `<div class="stapel ${cls}" style="height:${Math.round(42 + 44 * a.length / max)}%"></div>` : ''}</div>`).join('')}</div>
       <div class="wand"><span class="schild">${f === 'alle' ? 'Latein und Englisch' : SPRACHEN[f]}</span>
-        <div class="zahlen">${per.map(a => `<div><b>${a.length}</b><small>${a.filter(istFaellig).length} fällig</small></div>`).join('')}</div>
+        <div class="zahlen">${per.map(a => `<div><b>${a.length}</b><small>${einmalig(a.filter(istFaellig)).length} fällig</small></div>`).join('')}</div>
       </div>
     </div>`;
 
@@ -511,7 +511,7 @@ function renderTalk(el) {
 function talkUebernehmen() {
   const T = S.talk;
   T.res = Object.fromEntries(Object.entries(T.res).filter(([id]) => S.cards.has(id)));
-  for (const [id, ok] of Object.entries(T.res)) { const c = S.cards.get(id), f = naechsterStand(c, ok); zwillinge(c).forEach(z => patch('karten', z.id, f)); }
+  for (const [id, ok] of Object.entries(T.res)) { const c = S.cards.get(id); fuerZwillinge(c, zwillinge(c), ok).forEach(([zid, f]) => patch('karten', zid, f)); }
   T.phase = 'fertig'; renderAbfrage(); window.scrollTo(0, 0);
 }
 
